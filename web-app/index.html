@@ -1,0 +1,3661 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NetMonitor FTTH SaaS — Manajemen Jaringan &amp; Pembayaran</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Supabase JS Client v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- Leaflet.js CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <!-- SheetJS (XLSX) untuk Export Excel -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #e2e8f0;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 9999px;
+    }
+
+    #ftthMap {
+      height: calc(100vh - 280px);
+      min-height: 460px;
+      width: 100%;
+      z-index: 10;
+    }
+
+    .custom-leaflet-popup .leaflet-popup-content-wrapper {
+      border-radius: 14px;
+      padding: 0;
+      box-shadow: 0 12px 28px -5px rgba(15, 23, 42, 0.28);
+      border: 1px solid #cbd5e1;
+      overflow: hidden;
+    }
+    .custom-leaflet-popup .leaflet-popup-content {
+      margin: 0;
+      width: 290px !important;
+    }
+    .custom-leaflet-popup .leaflet-popup-tip {
+      background: #ffffff;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-blue-600 selection:text-white">
+
+  <!-- TOAST NOTIFICATION CONTAINER -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-[9999] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- ===================================================================== -->
+  <!-- SCREEN 0: SPLASH LOADING SESI (MENCEGAH KEDIPAN HALAMAN LOGIN)        -->
+  <!-- ===================================================================== -->
+  <div id="authLoadingScreen" class="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-white">
+    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-blue-600/30 animate-pulse">
+      <i data-lucide="network" class="w-6 h-6 text-white stroke-[2.3]"></i>
+    </div>
+    <p class="mt-4 text-sm font-extrabold tracking-tight text-slate-100">NetMonitor FTTH</p>
+    <p class="mt-1 text-xs text-slate-400">Memeriksa sesi login...</p>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- SCREEN 1: HALAMAN LOGIN PRODUKSI (BERSIH & AMAN TANPA PASSWORD DEMO)  -->
+  <!-- ===================================================================== -->
+  <div id="loginScreen" class="hidden min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 flex items-center justify-center p-4 sm:p-6">
+    <div class="max-w-md w-full bg-white rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-200">
+      <!-- Brand Header -->
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-blue-600/25 shrink-0">
+          <i data-lucide="network" class="w-6 h-6 text-white stroke-[2.3]"></i>
+        </div>
+        <div>
+          <h1 class="text-xl font-extrabold text-slate-900 tracking-tight">NetMonitor FTTH</h1>
+          <p class="text-xs font-semibold text-blue-600">Sistem Manajemen Jaringan &amp; Pembayaran</p>
+        </div>
+      </div>
+
+      <h2 class="text-lg font-extrabold text-slate-900">Masuk ke Akun Anda</h2>
+      <p class="text-xs text-slate-500 mt-1">Masukkan Email dan Password terdaftar untuk mengakses dashboard sesuai hak akses Anda.</p>
+
+      <!-- Connection Status Banner -->
+      <div id="sbStatusBanner" class="mt-4 p-3 rounded-xl border text-xs flex items-center justify-between gap-2 bg-emerald-50 border-emerald-200 text-emerald-900">
+        <div class="flex items-center gap-2">
+          <span id="sbStatusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
+          <span id="sbStatusText" class="font-semibold">Terhubung ke Supabase Cloud</span>
+        </div>
+        <button type="button" onclick="openModal('modalSupabaseConfig')" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold text-[11px] shrink-0 cursor-pointer">
+          Atur Kunci
+        </button>
+      </div>
+
+      <!-- Error Box -->
+      <div id="loginErrorBox" class="hidden mt-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-start gap-2">
+        <i data-lucide="alert-circle" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"></i>
+        <span id="loginErrorText">Email atau password tidak sesuai.</span>
+      </div>
+
+      <!-- Login Form -->
+      <form id="loginForm" onsubmit="handleLoginSubmit(event)" class="mt-5 space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Alamat Email</label>
+          <div class="relative">
+            <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input
+              type="email"
+              id="loginEmail"
+              required
+              autocomplete="email"
+              placeholder="nama@domain.com"
+              class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium text-slate-900"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Password</label>
+          <div class="relative">
+            <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input
+              type="password"
+              id="loginPassword"
+              required
+              autocomplete="current-password"
+              placeholder="Masukkan password..."
+              class="w-full pl-10 pr-11 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium text-slate-900"
+            />
+            <button type="button" onclick="togglePasswordVisibility()" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer" title="Tampilkan/Sembunyikan Password">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" id="btnLoginSubmit" class="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition cursor-pointer">
+          <i data-lucide="log-in" class="w-4 h-4"></i>
+          <span>Masuk ke Sistem</span>
+        </button>
+      </form>
+
+      <div class="mt-6 pt-4 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
+        <span>Cloud Database &amp; Auth</span>
+        <button type="button" onclick="openModal('modalSupabaseConfig')" class="text-blue-600 hover:underline font-bold cursor-pointer">
+          Konfigurasi Server
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- SCREEN 2: MAIN APPLICATION SHELL (SETELAH LOGIN)                      -->
+  <!-- ===================================================================== -->
+  <div id="appShell" class="hidden min-h-screen flex flex-col">
+
+    <!-- TOP NAVIGATION HEADER -->
+    <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-lg border-b border-slate-800">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3 gap-3">
+          <!-- Brand & Active Tenant Info -->
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center shadow-md shrink-0">
+                <i data-lucide="network" class="w-6 h-6 text-slate-950 stroke-[2.3]"></i>
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <h1 id="headerBrandTitle" class="text-base sm:text-lg font-extrabold tracking-tight text-white">NetMonitor FTTH</h1>
+                  <span id="headerRoleBadge" class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-400/30">ADMIN ISP</span>
+                </div>
+                <p id="headerSubTitle" class="text-xs text-slate-300 mt-0.5">Memuat data...</p>
+              </div>
+            </div>
+
+            <!-- Mobile Logout -->
+            <button onclick="handleLogout()" class="md:hidden flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-200 text-xs font-bold cursor-pointer">
+              <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+              <span>Keluar</span>
+            </button>
+          </div>
+
+          <!-- User Profile, Monitor Exit Banner, & Logout -->
+          <div class="flex flex-wrap items-center justify-between md:justify-end gap-2.5 pt-2 md:pt-0 border-t md:border-t-0 border-slate-800">
+            <button id="btnExitDevMonitor" onclick="exitDevMonitorMode()" class="hidden items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold shadow cursor-pointer">
+              <i data-lucide="arrow-left-circle" class="w-4 h-4"></i>
+              <span>Kembali ke Panel Developer</span>
+            </button>
+
+            <button onclick="refreshAllTenantData()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-bold cursor-pointer" title="Segarkan data dari database">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">Sinkron</span>
+            </button>
+
+            <div id="liveSyncBadge" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-950/80 border border-emerald-700/60 text-emerald-300 text-[11px] font-bold" title="Terhubung ke pembaruan otomatis Local Bridge">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+              <span>Live Bridge</span>
+            </div>
+
+            <div class="flex items-center gap-2 bg-slate-800/90 border border-slate-700 px-3 py-1.5 rounded-xl text-xs">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              <span id="headerUserName" class="font-bold text-slate-100">-</span>
+              <span id="headerUserIdentity" class="font-mono text-[11px] text-slate-400 hidden sm:inline">(-)</span>
+            </div>
+
+            <button onclick="handleLogout()" class="hidden md:flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600 text-rose-200 hover:text-white border border-rose-500/40 text-xs font-bold transition cursor-pointer">
+              <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+              <span>Logout</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Dynamic Navigation Tabs -->
+        <nav id="mainNavTabs" class="flex items-center gap-1 sm:gap-2 overflow-x-auto pb-0 -mb-px"></nav>
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT CONTAINER -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+      <!-- =================================================================== -->
+      <!-- VIEW A: DEVELOPER PANEL (MANAJEMEN MITRA PENYEWA ISP)               -->
+      <!-- =================================================================== -->
+      <section id="view-dev" class="hidden space-y-6">
+        <div class="bg-gradient-to-r from-indigo-950 to-slate-900 text-white rounded-2xl p-5 sm:p-6 border border-indigo-800/60 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <span class="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">Super Admin SaaS Control</span>
+            <h2 class="text-xl sm:text-2xl font-extrabold mt-2">Panel Kontrol Developer &amp; Penyewa ISP</h2>
+            <p class="text-xs sm:text-sm text-slate-300 mt-1">Tambah mitra ISP baru, atur masa aktif sewa, kuota pelanggan, buat akun Admin ISP, atau pantau dashboard penyewa secara langsung.</p>
+          </div>
+          <button onclick="openAddTenantModal()" class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-extrabold text-xs sm:text-sm shadow-lg shrink-0 transition cursor-pointer">
+            <i data-lucide="building-2" class="w-4 h-4"></i>
+            <span>+ Tambah Penyewa ISP Baru</span>
+          </button>
+        </div>
+
+        <div id="devTenantsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-5"></div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- VIEW B: DAFTAR PELANGGAN                                            -->
+      <!-- =================================================================== -->
+      <section id="view-customers" class="hidden space-y-6">
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+          <div onclick="setCustomerFilter('all')" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm hover:border-blue-400 transition cursor-pointer">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Total Pelanggan</span>
+            <p id="kpiTotalCust" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1.5 font-mono">0</p>
+            <p id="kpiQuotaText" class="text-[11px] text-slate-500 mt-1">Kuota: -</p>
+          </div>
+          <div onclick="setCustomerFilter('aktif')" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm hover:border-emerald-400 transition cursor-pointer">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Aktif Online</span>
+            <p id="kpiOnlineCust" class="text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-1.5 font-mono">0</p>
+            <p class="text-[11px] text-slate-500 mt-1">PPPoE Active</p>
+          </div>
+          <div onclick="setCustomerFilter('los')" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm hover:border-rose-400 transition cursor-pointer">
+            <span class="text-xs font-bold uppercase tracking-wider text-rose-700">Nonaktif / LOS</span>
+            <p id="kpiLosCust" class="text-2xl sm:text-3xl font-extrabold text-rose-600 mt-1.5 font-mono">0</p>
+            <p class="text-[11px] text-slate-500 mt-1">Offline / Kabel Putus</p>
+          </div>
+          <div onclick="setCustomerFilter('warning')" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm hover:border-amber-400 transition cursor-pointer">
+            <span class="text-xs font-bold uppercase tracking-wider text-amber-700">Redaman Warning</span>
+            <p id="kpiWarnCust" class="text-2xl sm:text-3xl font-extrabold text-amber-600 mt-1.5 font-mono">0</p>
+            <p class="text-[11px] text-slate-500 mt-1">Melewati batas warning</p>
+          </div>
+          <div onclick="setCustomerFilter('isolir')" class="col-span-2 sm:col-span-1 bg-white rounded-2xl p-4 border border-slate-200 shadow-sm hover:border-purple-400 transition cursor-pointer">
+            <span class="text-xs font-bold uppercase tracking-wider text-purple-700">Terisolir</span>
+            <p id="kpiIsolirCust" class="text-2xl sm:text-3xl font-extrabold text-purple-600 mt-1.5 font-mono">0</p>
+            <p class="text-[11px] text-slate-500 mt-1">Isolir Billing</p>
+          </div>
+        </div>
+
+        <!-- Search & Action Bar -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input
+                type="text"
+                id="custSearchInput"
+                oninput="renderCustomerTable()"
+                placeholder="Cari ID Pelanggan, PPPoE (nama.lengkap@desa), Nama, Alamat, ODC, atau ODP..."
+                class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium"
+              />
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="switchAppTab('map')" class="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs sm:text-sm cursor-pointer">
+                <i data-lucide="map-pin" class="w-4 h-4 text-blue-600"></i>
+                <span>Buka Peta</span>
+              </button>
+              <button id="btnOpenAddCustomer" onclick="openAddCustomerModal()" class="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-sm cursor-pointer">
+                <i data-lucide="user-plus" class="w-4 h-4"></i>
+                <span>+ Pelanggan Baru</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Filter Pills -->
+          <div class="flex items-center gap-2 overflow-x-auto pb-1">
+            <span class="text-xs font-bold text-slate-500">Status:</span>
+            <button onclick="setCustomerFilter('all')" id="cFilter-all" class="c-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">Semua</button>
+            <button onclick="setCustomerFilter('aktif')" id="cFilter-aktif" class="c-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">Aktif Online</button>
+            <button onclick="setCustomerFilter('los')" id="cFilter-los" class="c-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">Nonaktif / LOS</button>
+            <button onclick="setCustomerFilter('warning')" id="cFilter-warning" class="c-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">Redaman Warning</button>
+            <button onclick="setCustomerFilter('isolir')" id="cFilter-isolir" class="c-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">Isolir Billing</button>
+          </div>
+        </div>
+
+        <!-- Table / Mobile List -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
+            Klik baris pelanggan untuk membuka halaman detail lengkap (foto rumah, Google Maps, IP Remote ONT, grafik histori redaman, &amp; history perbaikan).
+          </div>
+          <div class="hidden md:block overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-slate-200 bg-slate-50/70 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  <th class="py-3.5 px-4">ID &amp; Pelanggan</th>
+                  <th class="py-3.5 px-4">PPPoE</th>
+                  <th class="py-3.5 px-4">Active / Last Logout</th>
+                  <th class="py-3.5 px-4">Redaman RX</th>
+                  <th class="py-3.5 px-4">Jalur ODC &rarr; ODP</th>
+                  <th class="py-3.5 px-4">Paket &amp; Status</th>
+                  <th class="py-3.5 px-4 text-right">Detail</th>
+                </tr>
+              </thead>
+              <tbody id="custTableBody" class="divide-y divide-slate-200 text-sm"></tbody>
+            </table>
+          </div>
+          <div id="custMobileList" class="md:hidden divide-y divide-slate-200"></div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- VIEW C: DETAIL PELANGGAN LENGKAP                                    -->
+      <!-- =================================================================== -->
+      <section id="view-customer-detail" class="hidden space-y-6">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <button onclick="switchAppTab(previousTabBeforeDetail || 'customers')" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs cursor-pointer">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i>
+              <span>Kembali</span>
+            </button>
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span id="detCustId" class="font-mono text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-slate-900 text-white">-</span>
+                <h2 id="detCustName" class="text-lg sm:text-xl font-extrabold text-slate-900">-</h2>
+                <span id="detCustStatusBadge" class="text-xs font-bold px-2.5 py-0.5 rounded-full">-</span>
+              </div>
+              <p id="detCustPppoe" class="font-mono text-xs text-blue-600 font-bold mt-0.5">-</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="focusCustomerOnMap()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer">
+              <i data-lucide="map-pin" class="w-4 h-4 text-blue-600"></i>
+              <span>Lihat di Peta</span>
+            </button>
+            <a id="detGmapsLink" href="#" target="_blank" rel="noopener noreferrer" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm">
+              <i data-lucide="navigation" class="w-4 h-4"></i>
+              <span>Google Maps</span>
+            </a>
+            <button id="btnEditCustomerDetail" onclick="openEditCustomerModal()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs cursor-pointer">
+              <i data-lucide="pencil" class="w-4 h-4"></i>
+              <span>Edit Data</span>
+            </button>
+            <button id="btnDeleteCustomerDetail" onclick="requestDeleteCustomer()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs cursor-pointer">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+              <span>Hapus</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Left 4 Cols -->
+          <div class="lg:col-span-4 space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div class="relative aspect-[16/10] bg-slate-100">
+                <img id="detHouseImg" src="" alt="Foto Depan Rumah" class="w-full h-full object-cover" />
+                <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/80 to-transparent p-3 flex items-center justify-between">
+                  <span class="text-white text-xs font-bold">Foto Depan Rumah</span>
+                  <label id="lblUploadHousePhoto" class="cursor-pointer bg-white text-slate-900 text-[11px] font-bold px-2.5 py-1 rounded-lg shadow flex items-center gap-1">
+                    <i data-lucide="camera" class="w-3.5 h-3.5 text-blue-600"></i>
+                    <span>Upload Foto</span>
+                    <input type="file" accept="image/*" onchange="uploadCustomerHousePhoto(event)" class="hidden" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="p-4 space-y-3 text-xs">
+                <div>
+                  <span class="text-[11px] font-bold uppercase text-slate-400">Alamat Lengkap</span>
+                  <p id="detAddress" class="text-sm font-semibold text-slate-800 mt-0.5">-</p>
+                </div>
+                <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                  <div>
+                    <span class="text-[11px] font-bold uppercase text-slate-400">Nomor HP / WA</span>
+                    <p id="detPhone" class="font-mono font-bold text-slate-800 mt-0.5">-</p>
+                    <a id="detWaBtn" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 mt-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg">
+                      <i data-lucide="message-circle" class="w-3 h-3"></i>
+                      <span>WhatsApp</span>
+                    </a>
+                  </div>
+                  <div>
+                    <span class="text-[11px] font-bold uppercase text-slate-400">Tanggal Pasang</span>
+                    <p id="detInstallDate" class="font-bold text-slate-800 mt-0.5">-</p>
+                    <p id="detCoords" class="font-mono text-[10px] text-slate-500 mt-1.5">-</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Perangkat & Topologi -->
+            <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-3 text-xs">
+              <h3 class="text-sm font-extrabold text-slate-900 border-b border-slate-100 pb-2">Topologi &amp; Perangkat ONT</h3>
+              <div class="flex justify-between py-1 border-b border-slate-100">
+                <span class="text-slate-500">Central ODC</span>
+                <span id="detOdcName" class="font-mono font-bold text-indigo-700">-</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-100">
+                <span class="text-slate-500">ODP &amp; Port</span>
+                <span id="detOdpPort" class="font-mono font-bold text-blue-700">-</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-100">
+                <span class="text-slate-500">Modem ONT</span>
+                <span id="detModem" class="font-bold text-slate-800">-</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-100">
+                <span class="text-slate-500">Serial Number</span>
+                <span id="detSn" class="font-mono font-bold text-slate-800">-</span>
+              </div>
+              <div class="flex justify-between items-center py-1 border-b border-slate-100">
+                <span class="text-slate-500">IP Remote ONT</span>
+                <div class="flex items-center gap-1.5">
+                  <a id="detRemoteIpLink" href="#" target="_blank" rel="noopener noreferrer" class="font-mono font-bold text-cyan-700 hover:underline">-</a>
+                  <button type="button" id="btnCopyRemoteIp" onclick="copyCustomerRemoteIp()" class="hidden px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold cursor-pointer" title="Salin IP Remote">Salin</button>
+                </div>
+              </div>
+              <div class="flex justify-between py-1">
+                <span class="text-slate-500">Paket Layanan</span>
+                <span id="detPackage" class="font-bold text-slate-900">-</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right 8 Cols -->
+          <div class="lg:col-span-8 space-y-6">
+            <!-- Telemetry Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                <span class="text-[11px] font-extrabold uppercase text-slate-500">Active Connection</span>
+                <p id="detActiveConn" class="font-mono text-base font-extrabold text-emerald-600 mt-1.5">-</p>
+                <p class="text-[11px] text-slate-500 mt-1">MikroTik CCR2116 PPP</p>
+              </div>
+              <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                <span class="text-[11px] font-extrabold uppercase text-slate-500">Last Logout</span>
+                <p id="detLastLogout" class="font-mono text-sm font-extrabold text-slate-800 mt-1.5">-</p>
+                <p class="text-[11px] text-slate-500 mt-1">Putus sesi terakhir</p>
+              </div>
+              <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                <span class="text-[11px] font-extrabold uppercase text-slate-500">Redaman RX ONT</span>
+                <div class="flex items-baseline gap-2 mt-1.5">
+                  <p id="detRedamanVal" class="font-mono text-xl font-extrabold">-</p>
+                  <span id="detRedamanBadge" class="text-[10px] font-bold px-2 py-0.5 rounded">-</span>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-1">OLT HSGQ-G008 Optical</p>
+              </div>
+            </div>
+
+            <!-- Grafik Histori Redaman -->
+            <div class="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 shadow-sm space-y-4">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 class="text-base font-extrabold text-slate-900">Grafik Histori Redaman Pelanggan (dBm)</h3>
+                  <p class="text-xs text-slate-500 mt-0.5">Tersimpan permanen di Supabase untuk analisa kabel ketekuk/konektor kotor.</p>
+                </div>
+                <button id="btnSimOltCheck" onclick="openAttenuationTestModal()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shrink-0 cursor-pointer">
+                  <i data-lucide="activity" class="w-3.5 h-3.5"></i>
+                  <span>Catat Uji Redaman Baru</span>
+                </button>
+              </div>
+              <div class="relative h-64 w-full">
+                <canvas id="custAttenuationChart"></canvas>
+              </div>
+            </div>
+
+            <!-- History Perbaikan Pelanggan -->
+            <div class="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200 shadow-sm space-y-4">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                <div>
+                  <h3 class="text-base font-extrabold text-slate-900">History Perbaikan Pelanggan</h3>
+                  <p class="text-xs text-slate-500 mt-0.5">Catatan kendala, solusi, tanggal, serta foto sambungan jika kabel putus.</p>
+                </div>
+                <button id="btnOpenCustRepair" onclick="openRepairModal('customer', selectedCustomerUuid)" class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs shrink-0 cursor-pointer">
+                  <i data-lucide="plus" class="w-4 h-4"></i>
+                  <span>+ Tambah History Perbaikan</span>
+                </button>
+              </div>
+              <div id="custRepairTimeline" class="space-y-4"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- VIEW D: PETA INTERAKTIF ODC, ODP & RUMAH PELANGGAN                  -->
+      <!-- =================================================================== -->
+      <section id="view-map" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <i data-lucide="map-pinned" class="w-5 h-5 text-blue-600"></i>
+                <span>Peta Jaringan FTTH (Central ODC, ODP &amp; Rumah Pelanggan)</span>
+              </h2>
+              <p class="text-xs text-slate-500 mt-0.5">Klik pin rumah/ODP untuk melihat ID, PPPoE, Redaman &amp; Last Logout / Active Connection, atau klik titik peta untuk input cepat.</p>
+            </div>
+
+            <!-- Mode Peta Jalan vs Satelit -->
+            <div class="flex items-center gap-2">
+              <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+                <button onclick="setBaseMapMode('street')" id="btnMapStreet" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">Peta Jalan</button>
+                <button onclick="setBaseMapMode('satellite')" id="btnMapSat" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">Satelit HD</button>
+              </div>
+              <button onclick="fitAllMapMarkers()" class="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">Tampilkan Semua</button>
+            </div>
+          </div>
+
+          <!-- Kotak Centang Layer Peta -->
+          <div class="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100 text-xs">
+            <span class="font-extrabold text-slate-500 uppercase text-[11px]">Tampilkan Layer:</span>
+
+            <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 font-bold text-slate-800 cursor-pointer select-none">
+              <input type="checkbox" id="chkMapHouses" checked onchange="renderMapLayers()" class="w-4 h-4 rounded text-blue-600" />
+              <span>Rumah Pelanggan</span>
+            </label>
+
+            <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 font-bold text-slate-800 cursor-pointer select-none">
+              <input type="checkbox" id="chkMapLabels" checked onchange="toggleMapLabelsLayer()" class="w-4 h-4 rounded text-blue-600" />
+              <span>Nama Jalan, Toko &amp; Instansi</span>
+            </label>
+
+            <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 font-bold text-slate-800 cursor-pointer select-none">
+              <input type="checkbox" id="chkMapOdcOdp" checked onchange="renderMapLayers()" class="w-4 h-4 rounded text-blue-600" />
+              <span>Titik ODC &amp; ODP</span>
+            </label>
+
+            <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 font-bold text-slate-800 cursor-pointer select-none">
+              <input type="checkbox" id="chkMapCables" checked onchange="renderMapLayers()" class="w-4 h-4 rounded text-blue-600" />
+              <span>Jalur Kabel Dropcore</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div id="ftthMap"></div>
+          <div class="bg-slate-50 border-t border-slate-200 px-4 py-2.5 flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-700">
+            <span class="inline-flex items-center gap-1.5"><span class="px-1.5 py-0.5 rounded bg-indigo-700 text-white text-[10px] font-bold">ODC</span> Central ODC</span>
+            <span class="inline-flex items-center gap-1.5"><span class="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold">ODP</span> Tiang ODP</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-emerald-500"></span> Rumah Aktif</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-500"></span> Redaman Warning</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-rose-600"></span> Nonaktif / LOS</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-purple-600"></span> Isolir Billing</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- VIEW E: TOPOLOGI CENTRAL ODC & ODP (WARNA CORE & HISTORY PERBAIKAN) -->
+      <!-- =================================================================== -->
+      <section id="view-topology" class="hidden space-y-6">
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600">Distribusi Utama (OLT PON &rarr; Central ODC)</span>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Manajemen Central ODC, Catatan Warna Core &amp; History Perbaikan</h2>
+          </div>
+          <button onclick="openAddOdcModal()" class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm shrink-0 cursor-pointer">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            <span>+ Tambah Central ODC</span>
+          </button>
+        </div>
+
+        <div id="odcListGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-5"></div>
+
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-8">
+          <div>
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-blue-600">Distribusi Pelanggan (ODC &rarr; ODP &rarr; Rumah)</span>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Manajemen ODP, Warna Core &amp; History Perbaikan ODP</h2>
+          </div>
+          <button onclick="openAddOdpModal()" class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shrink-0 cursor-pointer">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            <span>+ Tambah Titik ODP</span>
+          </button>
+        </div>
+
+        <div id="odpListGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-5"></div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- VIEW F: PEMBAYARAN BULANAN & EXPORT EXCEL (.XLSX)                   -->
+      <!-- =================================================================== -->
+      <section id="view-billing" class="hidden space-y-6">
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Tagihan Bulanan, Status Isolir &amp; Rekap Excel</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Kelola pembayaran bulanan pelanggan dan unduh laporan keuangan ke format Excel (.xlsx).</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <select id="billingMonthSelect" onchange="renderBillingTable()" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-800">
+              <option value="2026-12">Periode: Desember 2026</option>
+              <option value="2027-01">Periode: Januari 2027</option>
+              <option value="2026-11">Periode: November 2026</option>
+            </select>
+
+            <select id="billingStatusFilter" onchange="renderBillingTable()" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-800">
+              <option value="all">Semua Status</option>
+              <option value="Lunas">Lunas</option>
+              <option value="Belum Bayar">Belum Bayar / Isolir</option>
+            </select>
+
+            <button onclick="exportBillingToExcel()" class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-sm cursor-pointer">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+              <span>Download Excel (.xlsx)</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+            <span class="text-xs font-bold uppercase text-slate-500">Total Tagihan Periode Ini</span>
+            <p id="billSumTotal" class="text-2xl font-extrabold text-slate-900 mt-1 font-mono">Rp 0</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+            <span class="text-xs font-bold uppercase text-emerald-700">Sudah Lunas</span>
+            <p id="billSumPaid" class="text-2xl font-extrabold text-emerald-600 mt-1 font-mono">Rp 0</p>
+          </div>
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+            <span class="text-xs font-bold uppercase text-rose-700">Belum Bayar / Isolir</span>
+            <p id="billSumUnpaid" class="text-2xl font-extrabold text-rose-600 mt-1 font-mono">Rp 0</p>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  <th class="py-3.5 px-4">ID Pelanggan</th>
+                  <th class="py-3.5 px-4">Nama &amp; PPPoE</th>
+                  <th class="py-3.5 px-4">Paket Mbps</th>
+                  <th class="py-3.5 px-4">Nominal</th>
+                  <th class="py-3.5 px-4">Status Pembayaran</th>
+                  <th class="py-3.5 px-4 text-right">Aksi Pembayaran / Isolir</th>
+                </tr>
+              </thead>
+              <tbody id="billingTableBody" class="divide-y divide-slate-200 text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- VIEW G: PENGATURAN FORMAT, PAKET MBPS & AKUN STAF (ADMIN ISP)       -->
+      <!-- =================================================================== -->
+      <section id="view-settings" class="hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-6 bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+            <div class="border-b border-slate-100 pb-3">
+              <h3 class="text-base font-extrabold text-slate-900">Pengaturan Identitas &amp; Format Otomatis</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Ubah pola penamaan ID, PPPoE, ODC/ODP, serta ambang redaman sesuai kebijakan ISP Anda.</p>
+            </div>
+
+            <form onsubmit="saveTenantSettings(event)" class="space-y-3.5 text-xs">
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Nama Usaha / Cabang ISP</label>
+                <input type="text" id="setIspName" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold" />
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">Prefix ID Pelanggan</label>
+                  <input type="text" id="setCustPrefix" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold" />
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">Pola Username PPPoE</label>
+                  <input type="text" id="setPppoePattern" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">Prefix Penamaan ODC</label>
+                  <input type="text" id="setOdcPrefix" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">Prefix Penamaan ODP</label>
+                  <input type="text" id="setOdpPrefix" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">Batas Redaman Warning (dBm)</label>
+                  <input type="number" step="0.1" id="setWarnDbm" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">Batas Redaman Kritis/LOS (dBm)</label>
+                  <input type="number" step="0.1" id="setCritDbm" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+                </div>
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Interval Rekam Otomatis Histori Redaman OLT</label>
+                <select id="setLogInterval" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                  <option value="1h">Setiap 1 Jam (Detail Tinggi)</option>
+                  <option value="6h">Setiap 6 Jam (Direkomendasikan — Hemat &amp; Akurat)</option>
+                  <option value="12h">Setiap 12 Jam (Pagi &amp; Malam)</option>
+                </select>
+              </div>
+              <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs shadow cursor-pointer">
+                Simpan Pengaturan Format
+              </button>
+            </form>
+          </div>
+
+          <div class="lg:col-span-6 space-y-6">
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
+              <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <h3 class="text-base font-extrabold text-slate-900">Paket Internet &amp; Harga Bulanan</h3>
+                  <p class="text-xs text-slate-500">Tambah, edit kecepatan Mbps, atau ubah harga langganan.</p>
+                </div>
+                <button onclick="openPackageModal()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">+ Paket</button>
+              </div>
+              <div id="packagesListContainer" class="space-y-2"></div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
+              <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div>
+                  <h3 class="text-base font-extrabold text-slate-900">Akun Staf ISP (Admin, Teknisi, Billing)</h3>
+                  <p class="text-xs text-slate-500">Buat atau nonaktifkan login teknisi &amp; tim pembayaran.</p>
+                </div>
+                <button onclick="openAddStaffModal()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">+ Akun Staf</button>
+              </div>
+              <div id="staffUsersContainer" class="space-y-2"></div>
+            </div>
+
+            <div class="bg-slate-900 text-white rounded-2xl p-5 border border-slate-800 shadow-sm space-y-2.5 text-xs">
+              <div class="flex items-center justify-between">
+                <span class="font-extrabold text-cyan-400 uppercase tracking-wider text-[11px]">Integrasi Perangkat Lokal</span>
+                <span id="setBridgeIspBadge" class="font-mono font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-200">ISP-001</span>
+              </div>
+              <p class="text-slate-300 leading-relaxed">
+                Gunakan file <code class="font-mono text-cyan-300">bridge_agent.js</code> pada PC/Server lokal jaringan untuk menyinkronkan status PPPoE <strong>MikroTik CCR2116</strong> dan redaman optik <strong>OLT HSGQ-G008</strong> secara otomatis sesuai interval di atas.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODALS                                                                -->
+  <!-- ===================================================================== -->
+
+  <!-- Modal: Konfigurasi Supabase URL & Publishable Key -->
+  <div id="modalSupabaseConfig" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-extrabold text-sm">Konfigurasi Koneksi Supabase</h3>
+        <button onclick="closeModal('modalSupabaseConfig')" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="saveSupabaseConfigForm(event)" class="p-5 space-y-3.5 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Project URL *</label>
+          <input type="url" id="cfgSupabaseUrl" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Publishable Key / Anon Public Key *</label>
+          <textarea id="cfgSupabaseKey" rows="3" required placeholder="Tempel kunci sb_publishable_... dari Supabase Dashboard -> Settings -> API Keys" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-[11px]"></textarea>
+        </div>
+        <p class="text-[11px] text-slate-500">Catatan: Pastikan opsi <strong>Confirm email</strong> di Supabase Authentication &rarr; Providers &rarr; Email dimatikan agar akun staf baru langsung bisa login.</p>
+        <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('modalSupabaseConfig')" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 text-white font-bold cursor-pointer">Simpan &amp; Hubungkan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Konfirmasi Hapus Data -->
+  <div id="modalConfirmAction" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full border border-slate-200 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 bg-rose-700 text-white flex items-center justify-between">
+        <h3 id="confirmModalTitle" class="font-extrabold text-sm">Konfirmasi Hapus</h3>
+        <button onclick="closeModal('modalConfirmAction')" class="text-rose-200 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-5 space-y-4 text-xs">
+        <p id="confirmModalMessage" class="text-slate-700 leading-relaxed font-medium">Apakah Anda yakin ingin menghapus data ini?</p>
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+          <button type="button" onclick="closeModal('modalConfirmAction')" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Batal</button>
+          <button type="button" id="btnConfirmProceed" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold cursor-pointer">Ya, Hapus</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Catat Uji Redaman Manual -->
+  <div id="modalAttenuationTest" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full border border-slate-200 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-extrabold text-sm">Catat Uji Redaman RX ONT</h3>
+        <button onclick="closeModal('modalAttenuationTest')" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="submitManualAttenuationTest(event)" class="p-5 space-y-3.5 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Nilai Redaman RX Terbaca (dBm) *</label>
+          <input type="number" step="0.01" max="0" min="-45" id="testRxDbmInput" required placeholder="-19.45" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 font-mono text-sm font-bold" />
+          <p class="text-[11px] text-slate-500 mt-1">Masukkan angka minus sesuai pembacaan OPM / OLT HSGQ-G008 (contoh: -19.25).</p>
+        </div>
+        <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('modalAttenuationTest')" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 text-white font-bold cursor-pointer">Simpan ke Grafik</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Tambah / Edit Paket Mbps -->
+  <div id="modalPackage" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 id="modalPkgTitle" class="font-extrabold text-sm">Tambah / Edit Paket Internet</h3>
+        <button onclick="closeModal('modalPackage')" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="savePackageForm(event)" class="p-5 space-y-3.5 text-xs">
+        <input type="hidden" id="editPkgId" />
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Nama Paket *</label>
+          <input type="text" id="pkgNameInput" required placeholder="Contoh: Paket Keluarga 20 Mbps" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Kecepatan (Mbps) *</label>
+            <input type="number" id="pkgSpeedInput" required placeholder="20" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Harga Bulanan (Rp) *</label>
+            <input type="number" id="pkgPriceInput" required placeholder="165000" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+        </div>
+        <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('modalPackage')" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 text-white font-bold cursor-pointer">Simpan Paket</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Tambah Akun Staf ISP -->
+  <div id="modalAddStaff" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-extrabold text-sm">Buat Akun Staf Baru</h3>
+        <button onclick="closeModal('modalAddStaff')" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="submitNewStaff(event)" class="p-5 space-y-3.5 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Nama Lengkap *</label>
+          <input type="text" id="staffNameInput" required placeholder="Arif Teknisi" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Username *</label>
+            <input type="text" id="staffUserInput" required placeholder="arif.tek" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Email Login *</label>
+            <input type="email" id="staffEmailInput" required placeholder="arif@bungah.net" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Password (Min. 6 karakter) *</label>
+            <input type="text" id="staffPassInput" required minlength="6" placeholder="Minimal 6 karakter" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Hak Akses (Role) *</label>
+            <select id="staffRoleInput" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+              <option value="teknisi">Teknisi Lapangan</option>
+              <option value="billing">Tim Pembayaran (Billing)</option>
+              <option value="admin">Admin ISP</option>
+            </select>
+          </div>
+        </div>
+        <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('modalAddStaff')" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 text-white font-bold cursor-pointer">Buat Akun</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Tambah Pelanggan Baru -->
+  <div id="modalAddCustomer" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-8">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-extrabold text-sm">Input Pelanggan Baru (PSB)</h3>
+        <button onclick="closeModal('modalAddCustomer')" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="submitNewCustomer(event)" class="p-5 space-y-3.5 text-xs max-h-[80vh] overflow-y-auto">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">ID Pelanggan *</label>
+            <input type="text" id="addCustId" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold bg-slate-50" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">PPPoE (nama.lengkap@desa) *</label>
+            <input type="text" id="addCustPppoe" required placeholder="rudi.hartono@bungah" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Nama Lengkap *</label>
+            <input type="text" id="addCustName" required placeholder="Rudi Hartono" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Nomor HP / WA *</label>
+            <input type="text" id="addCustPhone" required placeholder="081234567890" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Pilih ODP Terhubung *</label>
+            <select id="addCustOdp" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold"></select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Port ODP *</label>
+            <input type="text" id="addCustPort" required value="Port 1/8" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Tipe Modem C-Data *</label>
+            <select id="addCustModem" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+              <option value="C-Data FD512XW-R460 (Single Band)">C-Data FD512XW-R460 (Single Band)</option>
+              <option value="C-Data FD511GD (Dual Band)">C-Data FD511GD (Dual Band)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Serial Number (SN) *</label>
+            <input type="text" id="addCustSn" required placeholder="CDTC48A91001" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Paket Internet *</label>
+            <select id="addCustPackage" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold"></select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Redaman Awal (dBm) *</label>
+            <input type="number" step="0.1" id="addCustDbm" required value="-18.9" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-slate-700 mb-1">IP Remote ONT / PPPoE (Opsional — Otomatis diperbarui dari MikroTik)</label>
+            <input type="text" id="addCustRemoteIp" placeholder="Contoh: 10.10.25.14" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-slate-700 mb-1">Tempel Link Google Maps / Share Lokasi (Opsional — Otomatis Isi Koordinat)</label>
+            <input type="text" id="addCustGmapsPaste" oninput="parseGmapsCoordinates('addCustGmapsPaste', 'addCustLat', 'addCustLng')" placeholder="Contoh: https://maps.google.com/?q=-7.0582,112.5736 atau -7.0582, 112.5736" class="w-full px-3 py-2 rounded-xl border border-blue-200 bg-blue-50/40 font-mono text-xs" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Latitude Rumah *</label>
+            <input type="number" step="any" id="addCustLat" required value="-7.0582" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Longitude Rumah *</label>
+            <input type="number" step="any" id="addCustLng" required value="112.5736" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Alamat Lengkap *</label>
+          <input type="text" id="addCustAddress" required placeholder="Jl. Raya Bungah No. 45, Gresik" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Foto Depan Rumah (Opsional)</label>
+          <input type="file" id="addCustPhotoInput" accept="image/*" class="w-full text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:font-bold file:bg-blue-50 file:text-blue-800" />
+        </div>
+        <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('modalAddCustomer')" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 text-white font-bold cursor-pointer">Simpan Pelanggan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Data Pelanggan -->
+  <div id="modalEditCustomer" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-8">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-extrabold text-sm">Edit Data Pelanggan &amp; Topologi ONT</h3>
+        <button onclick="closeModal('modalEditCustomer')" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="submitEditCustomer(event)" class="p-5 space-y-3.5 text-xs max-h-[80vh] overflow-y-auto">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">ID Pelanggan *</label>
+            <input type="text" id="editCustCode" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Username PPPoE *</label>
+            <input type="text" id="editCustPppoe" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Nama Lengkap *</label>
+            <input type="text" id="editCustName" required class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Nomor HP / WA *</label>
+            <input type="text" id="editCustPhone" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Titik ODP Terhubung *</label>
+            <select id="editCustOdp" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold"></select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Port ODP *</label>
+            <input type="text" id="editCustPort" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Tipe Modem ONT *</label>
+            <input type="text" id="editCustModem" required class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Serial Number (SN OLT) *</label>
+            <input type="text" id="editCustSn" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Paket Internet *</label>
+            <select id="editCustPackage" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold"></select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Status Koneksi *</label>
+            <select id="editCustStatus" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold">
+              <option value="aktif">Aktif Online</option>
+              <option value="nonaktif">Nonaktif / LOS</option>
+              <option value="isolir">Terisolir</option>
+            </select>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-slate-700 mb-1">IP Remote ONT / PPPoE</label>
+            <input type="text" id="editCustRemoteIp" placeholder="Contoh: 10.10.25.14" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-slate-700 mb-1">Tempel Link Google Maps (Otomatis Update Koordinat)</label>
+            <input type="text" id="editCustGmapsPaste" oninput="parseGmapsCoordinates('editCustGmapsPaste', 'editCustLat', 'editCustLng')" placeholder="Tempel link Google Maps atau koordinat Lat, Lng..." class="w-full px-3 py-2 rounded-xl border border-blue-200 bg-blue-50/40 font-mono text-xs" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Latitude *</label>
+            <input type="number" step="any" id="editCustLat" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Longitude *</label>
+            <input type="number" step="any" id="editCustLng" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Alamat Lengkap *</label>
+          <input type="text" id="editCustAddress" required class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+        </div>
+        <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('modalEditCustomer')" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 text-white font-bold cursor-pointer">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Tambah Central ODC -->
+  <div id="modalAddOdc" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 bg-indigo-950 text-white flex items-center justify-between">
+        <h3 class="font-extrabold text-sm">Tambah Central ODC Baru</h3>
+        <button onclick="closeModal('modalAddOdc')" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="submitNewOdc(event)" class="p-5 space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Kode / Nama ODC *</label>
+            <input type="text" id="addOdcName" required placeholder="ODC-BNG-01" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Sumber OLT &amp; Port PON *</label>
+            <input type="text" id="addOdcOltPon" required value="OLT-HSGQ-01 / PON 1" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Lokasi Box ODC *</label>
+          <input type="text" id="addOdcLoc" required placeholder="Depan Balai Desa Bungah" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Latitude *</label>
+            <input type="number" step="any" id="addOdcLat" required value="-7.0581" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Longitude *</label>
+            <input type="number" step="any" id="addOdcLng" required value="112.5726" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Catatan Warna Core Fiber Optik *</label>
+          <textarea id="addOdcCoreNote" rows="2" required placeholder="Tube 1 Biru -> ODP-BNG-01, Tube 1 Oranye -> Cadangan..." class="w-full px-3 py-2 rounded-xl border border-slate-300"></textarea>
+        </div>
+        <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('modalAddOdc')" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white font-bold cursor-pointer">Simpan ODC</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Tambah ODP -->
+  <div id="modalAddOdp" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 bg-blue-950 text-white flex items-center justify-between">
+        <h3 class="font-extrabold text-sm">Tambah Titik ODP Baru</h3>
+        <button onclick="closeModal('modalAddOdp')" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="submitNewOdp(event)" class="p-5 space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Kode / Nama ODP *</label>
+            <input type="text" id="addOdpName" required placeholder="ODP-BNG-01" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Induk Central ODC *</label>
+            <select id="addOdpParentOdc" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold"></select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Kapasitas Port *</label>
+            <select id="addOdpCap" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+              <option value="8">8 Port (1:8)</option>
+              <option value="16">16 Port (1:16)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Lokasi Tiang *</label>
+            <input type="text" id="addOdpLoc" required placeholder="Jl. Raya Bungah Gg. II" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Latitude *</label>
+            <input type="number" step="any" id="addOdpLat" required value="-7.0585" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Longitude *</label>
+            <input type="number" step="any" id="addOdpLng" required value="112.5734" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Catatan Warna Core ODP *</label>
+          <textarea id="addOdpCoreNote" rows="2" required placeholder="Core Masuk: Tube 1 Biru dari ODC-BNG-01..." class="w-full px-3 py-2 rounded-xl border border-slate-300"></textarea>
+        </div>
+        <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('modalAddOdp')" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 text-white font-bold cursor-pointer">Simpan ODP</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Catatan Warna Core ODC / ODP -->
+  <div id="modalEditCore" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 id="modalEditCoreTitle" class="font-extrabold text-sm">Edit Catatan Warna Core</h3>
+        <button onclick="closeModal('modalEditCore')" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="submitEditCoreNotes(event)" class="p-5 space-y-3 text-xs">
+        <input type="hidden" id="editCoreTargetType" />
+        <input type="hidden" id="editCoreTargetId" />
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Catatan Pembagian Tube &amp; Warna Core Fiber Optik *</label>
+          <textarea id="editCoreTextInput" rows="4" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs"></textarea>
+        </div>
+        <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('modalEditCore')" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 text-white font-bold cursor-pointer">Simpan Catatan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Tambah History Perbaikan (Pelanggan / ODC / ODP) -->
+  <div id="modalRepair" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 id="modalRepairTitle" class="font-extrabold text-sm">Tambah History Perbaikan</h3>
+        <button onclick="closeModal('modalRepair')" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="submitRepairForm(event)" class="p-5 space-y-3.5 text-xs">
+        <input type="hidden" id="repairTargetType" />
+        <input type="hidden" id="repairTargetId" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Tanggal Perbaikan *</label>
+            <input type="date" id="repDateInput" required class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Teknisi *</label>
+            <input type="text" id="repTechInput" required class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Kendala / Permasalahan *</label>
+          <textarea id="repIssueInput" rows="2" required placeholder="Contoh: Kabel dropcore putus tertimpa dahan pohon..." class="w-full px-3 py-2 rounded-xl border border-slate-300"></textarea>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Solusi &amp; Tindakan *</label>
+          <textarea id="repSolutionInput" rows="2" required placeholder="Contoh: Penyambungan ulang fusion splicer + protection sleeve..." class="w-full px-3 py-2 rounded-xl border border-slate-300"></textarea>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Upload Foto Sambungan / Dokumentasi (Opsional)</label>
+          <input type="file" id="repPhotoInput" accept="image/*" class="w-full text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:font-bold file:bg-amber-50 file:text-amber-800" />
+        </div>
+        <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('modalRepair')" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold cursor-pointer">Simpan History</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Tambah Penyewa ISP Baru (Developer) -->
+  <div id="modalAddTenant" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 bg-indigo-950 text-white flex items-center justify-between">
+        <h3 class="font-extrabold text-sm">Tambah Mitra Penyewa ISP Baru</h3>
+        <button onclick="closeModal('modalAddTenant')" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="submitNewTenant(event)" class="p-5 space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Nama Usaha / ISP Penyewa *</label>
+          <input type="text" id="tenNameInput" required placeholder="Contoh: Berkah Net Lamongan" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Kuota Maksimal Pelanggan *</label>
+            <input type="number" id="tenQuotaInput" required value="500" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Jatuh Tempo Sewa *</label>
+            <input type="date" id="tenExpiryInput" required value="2027-12-31" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+          </div>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+          <p class="font-extrabold text-slate-800">Akun Admin Utama Penyewa:</p>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block font-bold text-slate-600 mb-1">Email Admin *</label>
+              <input type="email" id="tenAdminEmail" required placeholder="admin@lamongan.net" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-600 mb-1">Password Awal (Min. 6) *</label>
+              <input type="text" id="tenAdminPass" required minlength="6" placeholder="Minimal 6 karakter" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono" />
+            </div>
+          </div>
+        </div>
+        <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('modalAddTenant')" class="px-4 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white font-bold cursor-pointer">Aktifkan Penyewa</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT LOGIC — SUPABASE MULTI-TENANT SAAS                         -->
+  <!-- ===================================================================== -->
+  <script>
+    // =========================================================================
+    // 1. SUPABASE CONFIGURATION & CLIENT INITIALIZATION
+    // =========================================================================
+    const DEFAULT_SUPABASE_URL = 'https://oczhjhyifbnxeubanpju.supabase.co';
+    const DEFAULT_SUPABASE_KEY = 'sb_publishable_IBJv_4AtyVt7o5EyixD9xQ_42GagT5l';
+
+    const STORAGE_URL_KEY = 'netmonitor_sb_url';
+    const STORAGE_ANON_KEY = 'netmonitor_sb_anon_key';
+    const NAV_SESSION_KEY = 'netmonitor_nav_state_v1';
+
+    let supabaseClient = null;
+    let currentProfile = null;
+    let devMonitorTenantId = null;
+    let activeTab = 'customers';
+    let previousTabBeforeDetail = 'customers';
+    let selectedCustomerUuid = null;
+    let customerFilter = 'all';
+    let pendingConfirmCallback = null;
+    let realtimeCustomerChannel = null;
+    let subscribedRealtimeIspId = null;
+
+    let state = {
+      tenants: [],
+      packages: [],
+      odcs: [],
+      odps: [],
+      customers: [],
+      attenuationLogs: [],
+      repairs: [],
+      invoices: [],
+      staffUsers: [],
+    };
+
+    // Leaflet & Chart Globals
+    let ftthMap = null;
+    let streetTileLayer = null;
+    let satTileLayer = null;
+    let labelsOverlayLayer = null;
+    let currentBaseMapMode = 'street';
+    let mapMarkersGroup = null;
+    let attenuationChartInstance = null;
+
+    function getSupabaseCredentials() {
+      const url = localStorage.getItem(STORAGE_URL_KEY) || DEFAULT_SUPABASE_URL;
+      const key = localStorage.getItem(STORAGE_ANON_KEY) || DEFAULT_SUPABASE_KEY;
+      return { url: url.trim(), key: key.trim() };
+    }
+
+    function initSupabaseClient() {
+      const { url, key } = getSupabaseCredentials();
+      const banner = document.getElementById('sbStatusBanner');
+      const dot = document.getElementById('sbStatusDot');
+      const txt = document.getElementById('sbStatusText');
+
+      document.getElementById('cfgSupabaseUrl').value = url;
+      document.getElementById('cfgSupabaseKey').value = key;
+
+      if (!url || !key) {
+        supabaseClient = null;
+        banner.className = 'mt-4 p-3 rounded-xl border text-xs flex items-center justify-between gap-2 bg-amber-50 border-amber-200 text-amber-900';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0';
+        txt.textContent = 'Kunci API Supabase belum diisi';
+        return false;
+      }
+
+      try {
+        supabaseClient = window.supabase.createClient(url, key);
+        banner.className = 'mt-4 p-3 rounded-xl border text-xs flex items-center justify-between gap-2 bg-emerald-50 border-emerald-200 text-emerald-900';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0';
+        txt.textContent = 'Terhubung ke Supabase Cloud';
+        return true;
+      } catch (err) {
+        supabaseClient = null;
+        txt.textContent = 'Konfigurasi URL/Key tidak valid';
+        return false;
+      }
+    }
+
+    function saveSupabaseConfigForm(event) {
+      event.preventDefault();
+      const url = document.getElementById('cfgSupabaseUrl').value.trim();
+      const key = document.getElementById('cfgSupabaseKey').value.trim();
+      localStorage.setItem(STORAGE_URL_KEY, url);
+      localStorage.setItem(STORAGE_ANON_KEY, key);
+      if (initSupabaseClient()) {
+        closeModal('modalSupabaseConfig');
+        showToast('Koneksi Supabase berhasil disimpan.', 'success');
+      } else {
+        showToast('URL atau Publishable Key tidak valid.', 'error');
+      }
+    }
+
+    // =========================================================================
+    // 2. SESSION NAVIGATION PERSISTENCE (ANTI-RESET SAAT RELOAD)
+    // =========================================================================
+    function saveNavSession() {
+      if (!currentProfile) return;
+      try {
+        sessionStorage.setItem(
+          NAV_SESSION_KEY,
+          JSON.stringify({
+            userId: currentProfile.id,
+            activeTab,
+            devMonitorTenantId,
+            selectedCustomerUuid,
+            previousTabBeforeDetail,
+          })
+        );
+      } catch (_) {}
+    }
+
+    function loadNavSession(userId) {
+      try {
+        const raw = sessionStorage.getItem(NAV_SESSION_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.userId === userId) return parsed;
+      } catch (_) {}
+      return null;
+    }
+
+    function clearNavSession() {
+      try {
+        sessionStorage.removeItem(NAV_SESSION_KEY);
+      } catch (_) {}
+    }
+
+    // =========================================================================
+    // 3. UI HELPERS (TOAST, MODAL, CONFIRM, FORMATTER)
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-emerald-900 border-emerald-600 text-white',
+        error: 'bg-rose-900 border-rose-600 text-white',
+        info: 'bg-slate-900 border-slate-700 text-white',
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-xl text-xs font-semibold ${colors[type] || colors.info}`;
+      toast.innerHTML = `<i data-lucide="info" class="w-4 h-4 text-cyan-400 shrink-0"></i><span class="flex-1">${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+      lucide.createIcons();
+      setTimeout(() => toast.remove(), 4200);
+    }
+
+    function openModal(id) {
+      document.getElementById(id).classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirmModalTitle').textContent = title;
+      document.getElementById('confirmModalMessage').textContent = message;
+      pendingConfirmCallback = onConfirm;
+      const btn = document.getElementById('btnConfirmProceed');
+      btn.onclick = async () => {
+        closeModal('modalConfirmAction');
+        if (typeof pendingConfirmCallback === 'function') {
+          await pendingConfirmCallback();
+        }
+      };
+      openModal('modalConfirmAction');
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatRupiah(num) {
+      return 'Rp ' + Number(num || 0).toLocaleString('id-ID');
+    }
+
+    function formatDateTimeId(isoString) {
+      if (!isoString) return '-';
+      const d = new Date(isoString);
+      if (isNaN(d.getTime())) return String(isoString);
+      return d.toLocaleString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+
+    function togglePasswordVisibility() {
+      const input = document.getElementById('loginPassword');
+      input.type = input.type === 'password' ? 'text' : 'password';
+    }
+
+    function getActiveIspId() {
+      if (!currentProfile) return null;
+      if (currentProfile.role === 'developer') return devMonitorTenantId;
+      return currentProfile.isp_id;
+    }
+
+    function getActiveTenant() {
+      const ispId = getActiveIspId();
+      return (
+        state.tenants.find((t) => t.id === ispId) || {
+          id: ispId || 'ISP-001',
+          name: 'ISP FTTH',
+          max_customers: 500,
+          cust_prefix: 'BNG',
+          pppoe_pattern: '{nama}.{lengkap}@desa',
+          odc_prefix: 'ODC-BNG',
+          odp_prefix: 'ODP-BNG',
+          warn_dbm: -25.0,
+          crit_dbm: -30.0,
+          log_interval: '6h',
+        }
+      );
+    }
+
+    function getDbmStatusInfo(dbm) {
+      const tenant = getActiveTenant();
+      const val = Number(dbm);
+      if (isNaN(val) || val <= Number(tenant.crit_dbm || -30)) {
+        return { label: 'LOS / Kritis', badgeClass: 'bg-rose-100 text-rose-800 border border-rose-200', textClass: 'text-rose-600' };
+      }
+      if (val <= Number(tenant.warn_dbm || -25)) {
+        return { label: 'Warning', badgeClass: 'bg-amber-100 text-amber-800 border border-amber-200', textClass: 'text-amber-600' };
+      }
+      return { label: 'Normal', badgeClass: 'bg-emerald-100 text-emerald-800 border border-emerald-200', textClass: 'text-emerald-600' };
+    }
+
+    function parseGmapsCoordinates(inputId, latId, lngId) {
+      const text = document.getElementById(inputId).value.trim();
+      if (!text) return;
+      const match = text.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+      if (match) {
+        document.getElementById(latId).value = parseFloat(match[1]);
+        document.getElementById(lngId).value = parseFloat(match[2]);
+        showToast(`Koordinat terdeteksi: ${match[1]}, ${match[2]}`, 'success');
+      }
+    }
+
+    // =========================================================================
+    // 4. SUPABASE AUTHENTICATION (LOGIN, SESSION RESTORE, & LOGOUT)
+    // =========================================================================
+    function showLoginError(msg) {
+      const box = document.getElementById('loginErrorBox');
+      document.getElementById('loginErrorText').textContent = msg;
+      box.classList.remove('hidden');
+    }
+
+    async function handleLoginSubmit(event) {
+      event.preventDefault();
+      document.getElementById('loginErrorBox').classList.add('hidden');
+
+      if (!supabaseClient && !initSupabaseClient()) {
+        showLoginError('Silakan masukkan Project URL dan Publishable Key Supabase terlebih dahulu.');
+        openModal('modalSupabaseConfig');
+        return;
+      }
+
+      const email = document.getElementById('loginEmail').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      const btn = document.getElementById('btnLoginSubmit');
+      btn.disabled = true;
+      btn.innerHTML = '<span>Memeriksa Akun...</span>';
+
+      try {
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) {
+          showLoginError(error.message === 'Invalid login credentials' ? 'Email atau password salah.' : error.message);
+          return;
+        }
+        await loadUserSessionAndBoot(data.user);
+      } catch (err) {
+        showLoginError('Terjadi kesalahan koneksi ke server Supabase.');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i data-lucide="log-in" class="w-4 h-4"></i><span>Masuk ke Sistem</span>';
+        lucide.createIcons();
+      }
+    }
+
+    async function loadUserSessionAndBoot(authUser) {
+      const { data: profile, error: profErr } = await supabaseClient
+        .from('user_profiles')
+        .select('*')
+        .eq('id', authUser.id)
+        .single();
+
+      if (profErr || !profile) {
+        await supabaseClient.auth.signOut();
+        showLoginError('Profil pengguna belum terdaftar di tabel user_profiles.');
+        document.getElementById('authLoadingScreen').classList.add('hidden');
+        document.getElementById('loginScreen').classList.remove('hidden');
+        return;
+      }
+
+      if (!profile.is_active) {
+        await supabaseClient.auth.signOut();
+        showLoginError('Akun Anda sedang dinonaktifkan. Hubungi Admin ISP atau Developer.');
+        document.getElementById('authLoadingScreen').classList.add('hidden');
+        document.getElementById('loginScreen').classList.remove('hidden');
+        return;
+      }
+
+      if (profile.role !== 'developer') {
+        const { data: tenant } = await supabaseClient
+          .from('tenants')
+          .select('*')
+          .eq('id', profile.isp_id)
+          .single();
+
+        if (!tenant || tenant.status === 'suspended') {
+          await supabaseClient.auth.signOut();
+          showLoginError('Akses ISP Anda sedang ditangguhkan (masa sewa berakhir). Hubungi Developer.');
+          document.getElementById('authLoadingScreen').classList.add('hidden');
+          document.getElementById('loginScreen').classList.remove('hidden');
+          return;
+        }
+      }
+
+      currentProfile = profile;
+      const savedNav = loadNavSession(profile.id);
+
+      if (profile.role === 'developer') {
+        devMonitorTenantId = savedNav ? savedNav.devMonitorTenantId : null;
+      } else {
+        devMonitorTenantId = null;
+      }
+
+      document.getElementById('authLoadingScreen').classList.add('hidden');
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('appShell').classList.remove('hidden');
+
+      await refreshAllTenantData(true);
+
+      let targetTab = savedNav && savedNav.activeTab ? savedNav.activeTab : null;
+      if (profile.role === 'developer' && !devMonitorTenantId) {
+        targetTab = 'dev';
+      } else if (!targetTab || targetTab === 'dev') {
+        targetTab = profile.role === 'billing' ? 'billing' : 'customers';
+      }
+
+      if (targetTab === 'customer-detail' && savedNav && savedNav.selectedCustomerUuid) {
+        const exists = state.customers.some((c) => c.id === savedNav.selectedCustomerUuid);
+        if (exists) {
+          previousTabBeforeDetail = savedNav.previousTabBeforeDetail || 'customers';
+          openCustomerDetail(savedNav.selectedCustomerUuid);
+          return;
+        }
+        targetTab = 'customers';
+      }
+
+      switchAppTab(targetTab);
+    }
+
+    async function handleLogout() {
+      stopTenantRealtimeSubscription();
+      if (supabaseClient) {
+        await supabaseClient.auth.signOut();
+      }
+      clearNavSession();
+      currentProfile = null;
+      devMonitorTenantId = null;
+      selectedCustomerUuid = null;
+      document.getElementById('appShell').classList.add('hidden');
+      document.getElementById('authLoadingScreen').classList.add('hidden');
+      document.getElementById('loginScreen').classList.remove('hidden');
+      document.getElementById('loginPassword').value = '';
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 5. LOAD DATA DARI SUPABASE POSTGRESQL
+    // =========================================================================
+    async function refreshAllTenantData(silent = false) {
+      if (!supabaseClient || !currentProfile) return;
+
+      if (currentProfile.role === 'developer') {
+        const { data: tenantsData } = await supabaseClient
+          .from('tenants')
+          .select('*')
+          .order('created_at', { ascending: true });
+        state.tenants = tenantsData || [];
+      }
+
+      const ispId = getActiveIspId();
+      if (!ispId) {
+        updateHeaderAndNav();
+        if (activeTab === 'dev') renderDeveloperPanel();
+        return;
+      }
+
+      const [
+        tenRes,
+        pkgRes,
+        odcRes,
+        odpRes,
+        custRes,
+        logRes,
+        repRes,
+        invRes,
+        staffRes,
+      ] = await Promise.all([
+        supabaseClient.from('tenants').select('*').eq('id', ispId).single(),
+        supabaseClient.from('packages').select('*').eq('isp_id', ispId).order('speed_mbps', { ascending: true }),
+        supabaseClient.from('odcs').select('*').eq('isp_id', ispId).order('code', { ascending: true }),
+        supabaseClient.from('odps').select('*').eq('isp_id', ispId).order('code', { ascending: true }),
+        supabaseClient.from('customers').select('*').eq('isp_id', ispId).order('customer_code', { ascending: true }),
+        supabaseClient.from('attenuation_logs').select('*').eq('isp_id', ispId).order('recorded_at', { ascending: true }),
+        supabaseClient.from('repair_histories').select('*').eq('isp_id', ispId).order('repair_date', { ascending: false }),
+        supabaseClient.from('invoices').select('*').eq('isp_id', ispId),
+        supabaseClient.from('user_profiles').select('*').eq('isp_id', ispId).order('created_at', { ascending: true }),
+      ]);
+
+      if (tenRes.data) {
+        const idx = state.tenants.findIndex((t) => t.id === tenRes.data.id);
+        if (idx >= 0) state.tenants[idx] = tenRes.data;
+        else state.tenants.push(tenRes.data);
+      }
+
+      state.packages = pkgRes.data || [];
+      state.odcs = odcRes.data || [];
+      state.odps = odpRes.data || [];
+      state.customers = custRes.data || [];
+      state.attenuationLogs = logRes.data || [];
+      state.repairs = repRes.data || [];
+      state.invoices = invRes.data || [];
+      state.staffUsers = staffRes.data || [];
+
+      updateHeaderAndNav();
+      rerenderActiveView();
+      ensureTenantRealtimeSubscription(ispId);
+
+      if (!silent) showToast('Data berhasil disinkronkan dengan cloud.', 'success');
+    }
+
+    function stopTenantRealtimeSubscription() {
+      if (realtimeCustomerChannel && supabaseClient) {
+        supabaseClient.removeChannel(realtimeCustomerChannel);
+      }
+      realtimeCustomerChannel = null;
+      subscribedRealtimeIspId = null;
+    }
+
+    function ensureTenantRealtimeSubscription(ispId) {
+      if (!supabaseClient || !ispId || subscribedRealtimeIspId === ispId) return;
+      stopTenantRealtimeSubscription();
+      subscribedRealtimeIspId = ispId;
+
+      realtimeCustomerChannel = supabaseClient
+        .channel(`customers-live-${ispId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'customers',
+            filter: `isp_id=eq.${ispId}`,
+          },
+          (payload) => {
+            if (payload.eventType === 'UPDATE' && payload.new) {
+              const idx = state.customers.findIndex((c) => c.id === payload.new.id);
+              if (idx >= 0) {
+                state.customers[idx] = { ...state.customers[idx], ...payload.new };
+                rerenderActiveView();
+              }
+            } else if (payload.eventType === 'INSERT' && payload.new) {
+              if (!state.customers.some((c) => c.id === payload.new.id)) {
+                state.customers.push(payload.new);
+                rerenderActiveView();
+              }
+            } else if (payload.eventType === 'DELETE' && payload.old) {
+              state.customers = state.customers.filter((c) => c.id !== payload.old.id);
+              rerenderActiveView();
+            }
+          }
+        )
+        .subscribe();
+    }
+
+    function rerenderActiveView() {
+      if (activeTab === 'dev') renderDeveloperPanel();
+      if (activeTab === 'customers') renderCustomerTable();
+      if (activeTab === 'customer-detail' && selectedCustomerUuid) openCustomerDetail(selectedCustomerUuid);
+      if (activeTab === 'map' && ftthMap) renderMapLayers();
+      if (activeTab === 'topology') renderTopologyView();
+      if (activeTab === 'billing') renderBillingTable();
+      if (activeTab === 'settings') renderSettingsView();
+    }
+
+    // =========================================================================
+    // 6. HEADER & NAVIGATION TABS PER ROLE
+    // =========================================================================
+    function updateHeaderAndNav() {
+      const roleLabels = {
+        developer: { text: 'DEVELOPER SAAS', cls: 'bg-indigo-500/25 text-indigo-200 border-indigo-400/40' },
+        admin: { text: 'ADMIN ISP', cls: 'bg-blue-500/20 text-blue-300 border-blue-400/30' },
+        teknisi: { text: 'TEKNISI LAPANGAN', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30' },
+        billing: { text: 'TIM PEMBAYARAN', cls: 'bg-amber-500/20 text-amber-300 border-amber-400/30' },
+      };
+
+      const badge = document.getElementById('headerRoleBadge');
+      const rInfo = roleLabels[currentProfile.role] || roleLabels.admin;
+      badge.textContent = rInfo.text;
+      badge.className = `text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full border ${rInfo.cls}`;
+
+      document.getElementById('headerUserName').textContent = currentProfile.full_name;
+      document.getElementById('headerUserIdentity').textContent = `(${currentProfile.username})`;
+
+      const exitBtn = document.getElementById('btnExitDevMonitor');
+      if (currentProfile.role === 'developer' && devMonitorTenantId) {
+        exitBtn.classList.remove('hidden');
+        exitBtn.classList.add('flex');
+      } else {
+        exitBtn.classList.add('hidden');
+        exitBtn.classList.remove('flex');
+      }
+
+      if (currentProfile.role === 'developer' && !devMonitorTenantId) {
+        document.getElementById('headerBrandTitle').textContent = 'NetMonitor SaaS Platform';
+        document.getElementById('headerSubTitle').textContent = `Panel Developer • ${state.tenants.length} Mitra ISP Terdaftar`;
+      } else {
+        const tenant = getActiveTenant();
+        document.getElementById('headerBrandTitle').textContent = tenant.name;
+        document.getElementById('headerSubTitle').textContent = `Kode Penyewa: ${tenant.id} • Masa Aktif s/d ${tenant.expiry_date}`;
+      }
+
+      const navContainer = document.getElementById('mainNavTabs');
+      let tabs = [];
+      if (currentProfile.role === 'developer' && !devMonitorTenantId) {
+        tabs = [{ id: 'dev', label: 'Panel Mitra Penyewa ISP', icon: 'building-2' }];
+      } else if (currentProfile.role === 'billing') {
+        tabs = [
+          { id: 'billing', label: 'Pembayaran & Excel', icon: 'wallet' },
+          { id: 'customers', label: 'Daftar Pelanggan', icon: 'users' },
+          { id: 'map', label: 'Peta Wilayah', icon: 'map' },
+        ];
+      } else if (currentProfile.role === 'teknisi') {
+        tabs = [
+          { id: 'customers', label: 'Daftar Pelanggan', icon: 'users' },
+          { id: 'map', label: 'Peta ODC, ODP & Rumah', icon: 'map' },
+          { id: 'topology', label: 'Central ODC & ODP', icon: 'git-fork' },
+        ];
+      } else {
+        tabs = [
+          { id: 'customers', label: 'Daftar Pelanggan', icon: 'users' },
+          { id: 'map', label: 'Peta ODC, ODP & Rumah', icon: 'map' },
+          { id: 'topology', label: 'Central ODC & ODP', icon: 'git-fork' },
+          { id: 'billing', label: 'Pembayaran & Excel', icon: 'wallet' },
+          { id: 'settings', label: 'Paket Mbps & Format', icon: 'sliders' },
+        ];
+      }
+
+      navContainer.innerHTML = tabs
+        .map((t) => {
+          const isCurrent = activeTab === t.id || (activeTab === 'customer-detail' && t.id === 'customers');
+          const cls = isCurrent
+            ? 'border-blue-500 text-white'
+            : 'border-transparent text-slate-400 hover:text-white';
+          return `
+            <button onclick="switchAppTab('${t.id}')" class="flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition whitespace-nowrap cursor-pointer ${cls}">
+              <i data-lucide="${t.icon}" class="w-4 h-4"></i>
+              <span>${t.label}</span>
+            </button>
+          `;
+        })
+        .join('');
+
+      lucide.createIcons();
+    }
+
+    function switchAppTab(tabName) {
+      activeTab = tabName;
+      saveNavSession();
+
+      ['view-dev', 'view-customers', 'view-customer-detail', 'view-map', 'view-topology', 'view-billing', 'view-settings'].forEach((vid) => {
+        document.getElementById(vid).classList.add('hidden');
+      });
+
+      const targetEl = document.getElementById(`view-${tabName}`);
+      if (targetEl) targetEl.classList.remove('hidden');
+
+      updateHeaderAndNav();
+
+      if (tabName === 'dev') renderDeveloperPanel();
+      if (tabName === 'customers') renderCustomerTable();
+      if (tabName === 'map') {
+        initLeafletMapIfNeeded();
+        setTimeout(() => {
+          if (ftthMap) {
+            ftthMap.invalidateSize();
+            renderMapLayers();
+          }
+        }, 120);
+      }
+      if (tabName === 'topology') renderTopologyView();
+      if (tabName === 'billing') renderBillingTable();
+      if (tabName === 'settings') renderSettingsView();
+
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 7. DEVELOPER PANEL FUNCTIONS
+    // =========================================================================
+    function renderDeveloperPanel() {
+      const grid = document.getElementById('devTenantsGrid');
+      if (state.tenants.length === 0) {
+        grid.innerHTML = '<div class="col-span-2 bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-500">Belum ada data mitra ISP.</div>';
+        return;
+      }
+
+      grid.innerHTML = state.tenants
+        .map((t) => {
+          const isActive = t.status === 'active' || t.status === 'grace';
+          return `
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between gap-4">
+              <div>
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <span class="font-mono text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-slate-900 text-white">${escapeHtml(t.id)}</span>
+                    <h3 class="text-base font-extrabold text-slate-900 mt-2">${escapeHtml(t.name)}</h3>
+                  </div>
+                  <span class="text-xs font-extrabold px-2.5 py-1 rounded-full ${isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+                    ${isActive ? 'AKTIF' : 'NONAKTIF / SUSPEND'}
+                  </span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 mt-4 p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                  <div>
+                    <span class="text-[11px] text-slate-400 font-bold uppercase">Kuota Pelanggan</span>
+                    <p class="font-mono font-extrabold text-slate-800 mt-0.5">Maks. ${t.max_customers} User</p>
+                  </div>
+                  <div>
+                    <span class="text-[11px] text-slate-400 font-bold uppercase">Jatuh Tempo Sewa</span>
+                    <p class="font-mono font-bold text-slate-800 mt-0.5">${escapeHtml(t.expiry_date)}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+                <button onclick="enterDevMonitorMode('${escapeHtml(t.id)}')" class="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer">
+                  <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>
+                  <span>Pantau Dashboard ISP</span>
+                </button>
+                <button onclick="toggleTenantStatus('${escapeHtml(t.id)}', '${isActive ? 'suspended' : 'active'}')" class="px-3 py-2 rounded-xl border font-bold text-xs cursor-pointer ${isActive ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100' : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'}">
+                  ${isActive ? 'Nonaktifkan Sewa' : 'Aktifkan Sewa'}
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+      lucide.createIcons();
+    }
+
+    async function enterDevMonitorMode(ispId) {
+      devMonitorTenantId = ispId;
+      saveNavSession();
+      await refreshAllTenantData(true);
+      switchAppTab('customers');
+      showToast(`Memantau dashboard ${ispId}`, 'info');
+    }
+
+    async function exitDevMonitorMode() {
+      devMonitorTenantId = null;
+      selectedCustomerUuid = null;
+      saveNavSession();
+      await refreshAllTenantData(true);
+      switchAppTab('dev');
+    }
+
+    async function toggleTenantStatus(ispId, nextStatus) {
+      const { error } = await supabaseClient
+        .from('tenants')
+        .update({ status: nextStatus })
+        .eq('id', ispId);
+
+      if (error) {
+        showToast('Gagal mengubah status penyewa: ' + error.message, 'error');
+        return;
+      }
+      showToast(`Status penyewa ${ispId} diubah menjadi ${nextStatus.toUpperCase()}.`, 'success');
+      await refreshAllTenantData(true);
+    }
+
+    function openAddTenantModal() {
+      document.getElementById('tenNameInput').value = '';
+      document.getElementById('tenAdminEmail').value = '';
+      document.getElementById('tenAdminPass').value = '';
+      openModal('modalAddTenant');
+    }
+
+    async function submitNewTenant(event) {
+      event.preventDefault();
+      const name = document.getElementById('tenNameInput').value.trim();
+      const quota = parseInt(document.getElementById('tenQuotaInput').value, 10) || 500;
+      const expiry = document.getElementById('tenExpiryInput').value;
+      const adminEmail = document.getElementById('tenAdminEmail').value.trim();
+      const adminPass = document.getElementById('tenAdminPass').value;
+
+      const nextNum = state.tenants.length + 1;
+      const newIspId = `ISP-${String(nextNum).padStart(3, '0')}`;
+      const prefix = name.replace(/[^a-zA-Z]/g, '').substring(0, 3).toUpperCase() || 'NET';
+
+      const { error: tenErr } = await supabaseClient.from('tenants').insert([
+        {
+          id: newIspId,
+          name,
+          status: 'active',
+          expiry_date: expiry,
+          max_customers: quota,
+          cust_prefix: prefix,
+          pppoe_pattern: `{nama}.{lengkap}@${prefix.toLowerCase()}`,
+          odc_prefix: `ODC-${prefix}`,
+          odp_prefix: `ODP-${prefix}`,
+        },
+      ]);
+
+      if (tenErr) {
+        showToast('Gagal membuat penyewa ISP: ' + tenErr.message, 'error');
+        return;
+      }
+
+      await supabaseClient.from('packages').insert([
+        { isp_id: newIspId, name: 'Paket Hemat 15 Mbps', speed_mbps: 15, price: 135000 },
+        { isp_id: newIspId, name: 'Paket Keluarga 20 Mbps', speed_mbps: 20, price: 165000 },
+      ]);
+
+      const { url, key } = getSupabaseCredentials();
+      const tempClient = window.supabase.createClient(url, key, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+
+      const { data: signUpData, error: authErr } = await tempClient.auth.signUp({
+        email: adminEmail,
+        password: adminPass,
+      });
+
+      if (authErr || !signUpData.user) {
+        showToast(`Tenant ${newIspId} dibuat, namun akun admin gagal: ${authErr ? authErr.message : 'Error Auth'}`, 'error');
+      } else {
+        await supabaseClient.from('user_profiles').insert([
+          {
+            id: signUpData.user.id,
+            isp_id: newIspId,
+            full_name: `Admin ${name}`,
+            username: `admin.${prefix.toLowerCase()}`,
+            email: adminEmail,
+            role: 'admin',
+            is_active: true,
+          },
+        ]);
+        showToast(`Mitra ${name} (${newIspId}) & akun admin ${adminEmail} berhasil diaktifkan!`, 'success');
+      }
+
+      closeModal('modalAddTenant');
+      await refreshAllTenantData(true);
+    }
+
+    // =========================================================================
+    // 8. DAFTAR PELANGGAN & KPI
+    // =========================================================================
+    function setCustomerFilter(filter) {
+      customerFilter = filter;
+      document.querySelectorAll('.c-filter-btn').forEach((btn) => {
+        btn.className = 'c-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer bg-slate-100 text-slate-700 hover:bg-slate-200';
+      });
+      const activeBtn = document.getElementById(`cFilter-${filter}`);
+      if (activeBtn) {
+        activeBtn.className = 'c-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer bg-slate-900 text-white';
+      }
+      renderCustomerTable();
+    }
+
+    function renderCustomerTable() {
+      const tenant = getActiveTenant();
+      const warnThreshold = Number(tenant.warn_dbm || -25);
+
+      const total = state.customers.length;
+      const online = state.customers.filter((c) => c.connection_status === 'aktif').length;
+      const los = state.customers.filter((c) => c.connection_status === 'nonaktif').length;
+      const isolir = state.customers.filter((c) => c.connection_status === 'isolir').length;
+      const warn = state.customers.filter((c) => c.last_rx_dbm !== null && Number(c.last_rx_dbm) <= warnThreshold).length;
+
+      document.getElementById('kpiTotalCust').textContent = total;
+      document.getElementById('kpiQuotaText').textContent = `Kuota: ${total} / ${tenant.max_customers}`;
+      document.getElementById('kpiOnlineCust').textContent = online;
+      document.getElementById('kpiLosCust').textContent = los;
+      document.getElementById('kpiWarnCust').textContent = warn;
+      document.getElementById('kpiIsolirCust').textContent = isolir;
+
+      const addBtn = document.getElementById('btnOpenAddCustomer');
+      if (addBtn) {
+        addBtn.style.display = currentProfile && currentProfile.role === 'billing' ? 'none' : 'flex';
+      }
+
+      const query = (document.getElementById('custSearchInput').value || '').trim().toLowerCase();
+      const filtered = state.customers.filter((c) => {
+        const odp = state.odps.find((o) => o.id === c.odp_id);
+        const odc = state.odcs.find((d) => d.id === c.odc_id || (odp && d.id === odp.odc_id));
+
+        if (customerFilter === 'aktif' && c.connection_status !== 'aktif') return false;
+        if (customerFilter === 'los' && c.connection_status !== 'nonaktif') return false;
+        if (customerFilter === 'isolir' && c.connection_status !== 'isolir') return false;
+        if (customerFilter === 'warning' && !(c.last_rx_dbm !== null && Number(c.last_rx_dbm) <= warnThreshold)) return false;
+
+        if (!query) return true;
+        const haystack = [
+          c.customer_code,
+          c.full_name,
+          c.pppoe_user,
+          c.address,
+          c.phone,
+          c.remote_ip,
+          odp ? odp.code : '',
+          odc ? odc.code : '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(query);
+      });
+
+      const tbody = document.getElementById('custTableBody');
+      const mobileList = document.getElementById('custMobileList');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-xs text-slate-500 font-semibold">Tidak ada data pelanggan yang sesuai filter.</td></tr>';
+        mobileList.innerHTML = '<div class="p-6 text-center text-xs text-slate-500 font-semibold">Tidak ada data pelanggan yang sesuai filter.</div>';
+        return;
+      }
+
+      tbody.innerHTML = filtered
+        .map((c) => {
+          const odp = state.odps.find((o) => o.id === c.odp_id);
+          const odc = state.odcs.find((d) => d.id === c.odc_id || (odp && d.id === odp.odc_id));
+          const pkg = state.packages.find((p) => p.id === c.package_id);
+          const dbmInfo = getDbmStatusInfo(c.last_rx_dbm);
+
+          let statusPill = '<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800">Aktif Online</span>';
+          if (c.connection_status === 'nonaktif') {
+            statusPill = '<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-800">Nonaktif / LOS</span>';
+          } else if (c.connection_status === 'isolir') {
+            statusPill = '<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-purple-100 text-purple-800">Terisolir</span>';
+          }
+
+          const connLine =
+            c.connection_status === 'aktif'
+              ? `<span class="font-mono text-xs font-bold text-emerald-700">Up: ${escapeHtml(c.active_uptime || 'Aktif')}</span>`
+              : `<span class="font-mono text-xs font-bold text-rose-600">Logout: ${formatDateTimeId(c.last_logout)}</span>`;
+
+          return `
+            <tr onclick="openCustomerDetail('${c.id}')" class="hover:bg-blue-50/60 transition cursor-pointer">
+              <td class="py-3.5 px-4">
+                <span class="font-mono text-[11px] font-extrabold px-2 py-0.5 rounded bg-slate-900 text-white">${escapeHtml(c.customer_code)}</span>
+                <p class="font-bold text-slate-900 mt-1">${escapeHtml(c.full_name)}</p>
+                <p class="text-xs text-slate-500 truncate max-w-[200px]">${escapeHtml(c.address || '-')}</p>
+              </td>
+              <td class="py-3.5 px-4 font-mono text-xs font-bold text-blue-700">${escapeHtml(c.pppoe_user)}</td>
+              <td class="py-3.5 px-4">${connLine}</td>
+              <td class="py-3.5 px-4">
+                <span class="font-mono text-xs font-extrabold ${dbmInfo.textClass}">${c.last_rx_dbm !== null ? `${c.last_rx_dbm} dBm` : '-'}</span>
+                <span class="block w-fit mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold ${dbmInfo.badgeClass}">${dbmInfo.label}</span>
+              </td>
+              <td class="py-3.5 px-4 text-xs">
+                <span class="font-mono font-bold text-indigo-700">${odc ? escapeHtml(odc.code) : '-'}</span>
+                <span class="text-slate-400"> &rarr; </span>
+                <span class="font-mono font-bold text-blue-700">${odp ? escapeHtml(odp.code) : '-'}</span>
+                <span class="block font-mono text-[11px] text-slate-500">${escapeHtml(c.odp_port || '')}</span>
+              </td>
+              <td class="py-3.5 px-4 text-xs">
+                <p class="font-bold text-slate-800">${pkg ? escapeHtml(pkg.name) : '-'}</p>
+                <div class="mt-1">${statusPill}</div>
+              </td>
+              <td class="py-3.5 px-4 text-right">
+                <button class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-blue-600 hover:text-white text-slate-700 text-xs font-bold transition">Detail</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      mobileList.innerHTML = filtered
+        .map((c) => {
+          const odp = state.odps.find((o) => o.id === c.odp_id);
+          const dbmInfo = getDbmStatusInfo(c.last_rx_dbm);
+          return `
+            <div onclick="openCustomerDetail('${c.id}')" class="p-4 hover:bg-slate-50 space-y-2 cursor-pointer">
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-[11px] font-extrabold px-2 py-0.5 rounded bg-slate-900 text-white">${escapeHtml(c.customer_code)}</span>
+                <span class="font-mono text-xs font-extrabold ${dbmInfo.textClass}">${c.last_rx_dbm !== null ? `${c.last_rx_dbm} dBm` : '-'}</span>
+              </div>
+              <div>
+                <p class="font-bold text-sm text-slate-900">${escapeHtml(c.full_name)}</p>
+                <p class="font-mono text-xs text-blue-600 font-semibold">${escapeHtml(c.pppoe_user)}</p>
+              </div>
+              <div class="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+                <span>${odp ? escapeHtml(odp.code) : '-'} (${escapeHtml(c.odp_port || '-')})</span>
+                <span class="font-bold text-slate-800 uppercase">${escapeHtml(c.connection_status)}</span>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    // =========================================================================
+    // 9. DETAIL PELANGGAN, IP REMOTE, GRAFIK REDAMAN & HISTORY PERBAIKAN
+    // =========================================================================
+    function openCustomerDetail(custUuid) {
+      const cust = state.customers.find((c) => c.id === custUuid);
+      if (!cust) return;
+
+      if (activeTab !== 'customer-detail') {
+        previousTabBeforeDetail = activeTab;
+      }
+      selectedCustomerUuid = custUuid;
+      activeTab = 'customer-detail';
+      saveNavSession();
+
+      ['view-dev', 'view-customers', 'view-customer-detail', 'view-map', 'view-topology', 'view-billing', 'view-settings'].forEach((vid) => {
+        document.getElementById(vid).classList.add('hidden');
+      });
+      document.getElementById('view-customer-detail').classList.remove('hidden');
+      updateHeaderAndNav();
+
+      const odp = state.odps.find((o) => o.id === cust.odp_id);
+      const odc = state.odcs.find((d) => d.id === cust.odc_id || (odp && d.id === odp.odc_id));
+      const pkg = state.packages.find((p) => p.id === cust.package_id);
+      const dbmInfo = getDbmStatusInfo(cust.last_rx_dbm);
+
+      document.getElementById('detCustId').textContent = cust.customer_code;
+      document.getElementById('detCustName').textContent = cust.full_name;
+      document.getElementById('detCustPppoe').textContent = cust.pppoe_user;
+
+      const statusBadge = document.getElementById('detCustStatusBadge');
+      if (cust.connection_status === 'aktif') {
+        statusBadge.textContent = 'Aktif Online';
+        statusBadge.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+      } else if (cust.connection_status === 'isolir') {
+        statusBadge.textContent = 'Terisolir';
+        statusBadge.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800';
+      } else {
+        statusBadge.textContent = 'Nonaktif / LOS';
+        statusBadge.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800';
+      }
+
+      const fallbackHouse = 'https://placehold.co/800x500/e2e8f0/475569?text=Belum+Ada+Foto+Rumah';
+      const houseImg = document.getElementById('detHouseImg');
+      houseImg.onerror = function () {
+        this.src = fallbackHouse;
+      };
+      houseImg.src = cust.house_photo_url || fallbackHouse;
+
+      document.getElementById('detAddress').textContent = cust.address || '-';
+      document.getElementById('detPhone').textContent = cust.phone || '-';
+      const cleanWa = String(cust.phone || '').replace(/[^0-9]/g, '').replace(/^0/, '62');
+      document.getElementById('detWaBtn').href = cleanWa ? `https://wa.me/${cleanWa}` : '#';
+
+      document.getElementById('detInstallDate').textContent = cust.install_date || '-';
+      document.getElementById('detCoords').textContent =
+        cust.latitude && cust.longitude ? `${Number(cust.latitude).toFixed(6)}, ${Number(cust.longitude).toFixed(6)}` : '-';
+
+      const gmapsHref =
+        cust.gmaps_link ||
+        (cust.latitude && cust.longitude ? `https://www.google.com/maps?q=${cust.latitude},${cust.longitude}` : '#');
+      document.getElementById('detGmapsLink').href = gmapsHref;
+
+      document.getElementById('detOdcName').textContent = odc ? `${odc.code} (${odc.olt_pon})` : '-';
+      document.getElementById('detOdpPort').textContent = odp ? `${odp.code} • ${cust.odp_port || ''}` : '-';
+      document.getElementById('detModem').textContent = cust.modem_type || '-';
+      document.getElementById('detSn').textContent = cust.modem_sn || '-';
+
+      const remoteIpEl = document.getElementById('detRemoteIpLink');
+      const copyIpBtn = document.getElementById('btnCopyRemoteIp');
+      const cleanRemoteIp = (cust.remote_ip || '').trim().split('/')[0];
+      if (cleanRemoteIp) {
+        remoteIpEl.textContent = cleanRemoteIp;
+        remoteIpEl.href = cleanRemoteIp.startsWith('http') ? cleanRemoteIp : `http://${cleanRemoteIp}`;
+        remoteIpEl.classList.remove('pointer-events-none', 'text-slate-400');
+        remoteIpEl.classList.add('text-cyan-700');
+        copyIpBtn.classList.remove('hidden');
+      } else {
+        remoteIpEl.textContent = 'Belum terdeteksi';
+        remoteIpEl.removeAttribute('href');
+        remoteIpEl.classList.add('pointer-events-none', 'text-slate-400');
+        remoteIpEl.classList.remove('text-cyan-700');
+        copyIpBtn.classList.add('hidden');
+      }
+
+      document.getElementById('detPackage').textContent = pkg ? `${pkg.name} (${formatRupiah(pkg.price)})` : '-';
+
+      document.getElementById('detActiveConn').textContent =
+        cust.connection_status === 'aktif' ? cust.active_uptime || 'Aktif Online' : 'Terputus';
+      document.getElementById('detActiveConn').className =
+        cust.connection_status === 'aktif'
+          ? 'font-mono text-base font-extrabold text-emerald-600 mt-1.5'
+          : 'font-mono text-base font-extrabold text-rose-600 mt-1.5';
+
+      document.getElementById('detLastLogout').textContent = formatDateTimeId(cust.last_logout);
+
+      document.getElementById('detRedamanVal').textContent = cust.last_rx_dbm !== null ? `${cust.last_rx_dbm} dBm` : '-';
+      document.getElementById('detRedamanVal').className = `font-mono text-xl font-extrabold ${dbmInfo.textClass}`;
+      const rBadge = document.getElementById('detRedamanBadge');
+      rBadge.textContent = dbmInfo.label;
+      rBadge.className = `text-[10px] font-bold px-2 py-0.5 rounded ${dbmInfo.badgeClass}`;
+
+      const isBilling = currentProfile && currentProfile.role === 'billing';
+      document.getElementById('btnEditCustomerDetail').style.display = isBilling ? 'none' : 'flex';
+      document.getElementById('btnDeleteCustomerDetail').style.display =
+        currentProfile && (currentProfile.role === 'admin' || currentProfile.role === 'developer') ? 'flex' : 'none';
+      document.getElementById('lblUploadHousePhoto').style.display = isBilling ? 'none' : 'flex';
+      document.getElementById('btnSimOltCheck').style.display = isBilling ? 'none' : 'flex';
+      document.getElementById('btnOpenCustRepair').style.display = isBilling ? 'none' : 'flex';
+
+      renderCustomerAttenuationChart(custUuid, cust.last_rx_dbm);
+      renderCustomerRepairHistory(custUuid);
+      lucide.createIcons();
+    }
+
+    function copyCustomerRemoteIp() {
+      const cust = state.customers.find((c) => c.id === selectedCustomerUuid);
+      const ip = cust && cust.remote_ip ? String(cust.remote_ip).trim().split('/')[0] : '';
+      if (!ip) return;
+
+      const tempInput = document.createElement('input');
+      tempInput.value = ip;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+      showToast(`IP Remote ${ip} berhasil disalin!`, 'success');
+    }
+
+    function renderCustomerAttenuationChart(custUuid, fallbackDbm) {
+      const ctx = document.getElementById('custAttenuationChart');
+      if (!ctx) return;
+
+      const logs = state.attenuationLogs.filter((l) => l.customer_id === custUuid);
+      const labels =
+        logs.length > 0
+          ? logs.map((l) =>
+              new Date(l.recorded_at).toLocaleString('id-ID', {
+                day: '2-digit',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit',
+              })
+            )
+          : ['Saat Ini'];
+      const values = logs.length > 0 ? logs.map((l) => Number(l.rx_ont_dbm)) : [Number(fallbackDbm || -19)];
+
+      if (attenuationChartInstance) {
+        attenuationChartInstance.destroy();
+      }
+
+      attenuationChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Redaman RX ONT (dBm)',
+              data: values,
+              borderColor: '#2563eb',
+              backgroundColor: 'rgba(37, 99, 235, 0.12)',
+              borderWidth: 2.5,
+              pointRadius: 4,
+              pointBackgroundColor: '#1d4ed8',
+              fill: true,
+              tension: 0.3,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: {
+              suggestedMin: -32,
+              suggestedMax: -14,
+              ticks: {
+                callback: (v) => `${v} dBm`,
+                font: { size: 11 },
+              },
+            },
+            x: {
+              ticks: { font: { size: 10 } },
+            },
+          },
+          plugins: {
+            legend: { display: false },
+          },
+        },
+      });
+    }
+
+    function openAttenuationTestModal() {
+      const cust = state.customers.find((c) => c.id === selectedCustomerUuid);
+      document.getElementById('testRxDbmInput').value = cust && cust.last_rx_dbm !== null ? cust.last_rx_dbm : '-19.20';
+      openModal('modalAttenuationTest');
+    }
+
+    async function submitManualAttenuationTest(event) {
+      event.preventDefault();
+      if (!selectedCustomerUuid) return;
+      const rxVal = parseFloat(document.getElementById('testRxDbmInput').value);
+      const ispId = getActiveIspId();
+
+      const { error: logErr } = await supabaseClient.from('attenuation_logs').insert([
+        {
+          isp_id: ispId,
+          customer_id: selectedCustomerUuid,
+          rx_ont_dbm: rxVal,
+        },
+      ]);
+
+      if (logErr) {
+        showToast('Gagal menyimpan log redaman: ' + logErr.message, 'error');
+        return;
+      }
+
+      await supabaseClient
+        .from('customers')
+        .update({ last_rx_dbm: rxVal, updated_at: new Date().toISOString() })
+        .eq('id', selectedCustomerUuid);
+
+      closeModal('modalAttenuationTest');
+      showToast(`Redaman ${rxVal} dBm berhasil dicatat ke grafik.`, 'success');
+      await refreshAllTenantData(true);
+    }
+
+    function renderCustomerRepairHistory(custUuid) {
+      const container = document.getElementById('custRepairTimeline');
+      const items = state.repairs.filter((r) => r.target_type === 'customer' && r.customer_id === custUuid);
+
+      if (items.length === 0) {
+        container.innerHTML = '<p class="text-xs text-slate-500 py-4 text-center">Belum ada catatan history perbaikan untuk pelanggan ini.</p>';
+        return;
+      }
+
+      container.innerHTML = items
+        .map(
+          (r) => `
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-mono font-extrabold text-slate-800">${escapeHtml(r.repair_date)}</span>
+                <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-bold">Teknisi: ${escapeHtml(r.technician_name)}</span>
+              </div>
+              <p><strong class="text-rose-700">Kendala:</strong> ${escapeHtml(r.issue)}</p>
+              <p><strong class="text-emerald-700">Solusi:</strong> ${escapeHtml(r.solution)}</p>
+              ${
+                r.photo_url
+                  ? `<a href="${escapeHtml(r.photo_url)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-1">
+                      <img src="${escapeHtml(r.photo_url)}" alt="Foto Sambungan" class="h-28 rounded-lg border border-slate-300 object-cover" />
+                    </a>`
+                  : ''
+              }
+            </div>
+          `
+        )
+        .join('');
+    }
+
+    async function uploadFileToStorage(file, folderName) {
+      if (!file) return null;
+      const ext = file.name.split('.').pop() || 'jpg';
+      const filePath = `${getActiveIspId()}/${folderName}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+      const { error } = await supabaseClient.storage.from('ftth-photos').upload(filePath, file, { upsert: true });
+      if (error) {
+        showToast('Gagal upload foto ke bucket ftth-photos: ' + error.message, 'error');
+        return null;
+      }
+      const { data } = supabaseClient.storage.from('ftth-photos').getPublicUrl(filePath);
+      return data ? data.publicUrl : null;
+    }
+
+    async function uploadCustomerHousePhoto(event) {
+      const file = event.target.files[0];
+      if (!file || !selectedCustomerUuid) return;
+      showToast('Mengunggah foto depan rumah...', 'info');
+      const photoUrl = await uploadFileToStorage(file, 'houses');
+      if (!photoUrl) return;
+
+      const { error } = await supabaseClient
+        .from('customers')
+        .update({ house_photo_url: photoUrl })
+        .eq('id', selectedCustomerUuid);
+
+      if (error) {
+        showToast('Gagal memperbarui foto rumah: ' + error.message, 'error');
+        return;
+      }
+      showToast('Foto depan rumah berhasil disimpan!', 'success');
+      await refreshAllTenantData(true);
+    }
+
+    // =========================================================================
+    // 10. TAMBAH, EDIT & HAPUS PELANGGAN
+    // =========================================================================
+    function populateOdpAndPackageSelects(odpSelectId, pkgSelectId, selectedOdpId = null, selectedPkgId = null) {
+      const odpSel = document.getElementById(odpSelectId);
+      const pkgSel = document.getElementById(pkgSelectId);
+
+      odpSel.innerHTML =
+        state.odps.length > 0
+          ? state.odps
+              .map(
+                (o) =>
+                  `<option value="${o.id}" ${o.id === selectedOdpId ? 'selected' : ''}>${escapeHtml(o.code)} — ${escapeHtml(o.location || '')}</option>`
+              )
+              .join('')
+          : '<option value="">Belum ada ODP (Buat ODP dulu)</option>';
+
+      pkgSel.innerHTML =
+        state.packages.length > 0
+          ? state.packages
+              .map(
+                (p) =>
+                  `<option value="${p.id}" ${p.id === selectedPkgId ? 'selected' : ''}>${escapeHtml(p.name)} (${formatRupiah(p.price)})</option>`
+              )
+              .join('')
+          : '<option value="">Belum ada paket Mbps</option>';
+    }
+
+    function openAddCustomerModal(presetLat = null, presetLng = null) {
+      const tenant = getActiveTenant();
+      const nextNum = state.customers.length + 1;
+      document.getElementById('addCustId').value = `${tenant.cust_prefix}-${String(nextNum).padStart(3, '0')}`;
+      document.getElementById('addCustPppoe').value = '';
+      document.getElementById('addCustName').value = '';
+      document.getElementById('addCustPhone').value = '';
+      document.getElementById('addCustSn').value = '';
+      document.getElementById('addCustRemoteIp').value = '';
+      document.getElementById('addCustAddress').value = '';
+      document.getElementById('addCustGmapsPaste').value = '';
+      document.getElementById('addCustPhotoInput').value = '';
+
+      if (presetLat !== null && presetLng !== null) {
+        document.getElementById('addCustLat').value = presetLat;
+        document.getElementById('addCustLng').value = presetLng;
+      }
+
+      populateOdpAndPackageSelects('addCustOdp', 'addCustPackage');
+      openModal('modalAddCustomer');
+    }
+
+    async function submitNewCustomer(event) {
+      event.preventDefault();
+      const ispId = getActiveIspId();
+      const odpId = document.getElementById('addCustOdp').value;
+      const pkgId = document.getElementById('addCustPackage').value || null;
+      const odp = state.odps.find((o) => o.id === odpId);
+      const lat = parseFloat(document.getElementById('addCustLat').value);
+      const lng = parseFloat(document.getElementById('addCustLng').value);
+      const rxDbm = parseFloat(document.getElementById('addCustDbm').value);
+
+      const photoFile = document.getElementById('addCustPhotoInput').files[0];
+      let housePhotoUrl = null;
+      if (photoFile) {
+        showToast('Mengunggah foto rumah...', 'info');
+        housePhotoUrl = await uploadFileToStorage(photoFile, 'houses');
+      }
+
+      const { data: insertedCust, error } = await supabaseClient
+        .from('customers')
+        .insert([
+          {
+            isp_id: ispId,
+            customer_code: document.getElementById('addCustId').value.trim(),
+            pppoe_user: document.getElementById('addCustPppoe').value.trim(),
+            full_name: document.getElementById('addCustName').value.trim(),
+            phone: document.getElementById('addCustPhone').value.trim(),
+            address: document.getElementById('addCustAddress').value.trim(),
+            latitude: lat,
+            longitude: lng,
+            gmaps_link: `https://www.google.com/maps?q=${lat},${lng}`,
+            house_photo_url: housePhotoUrl,
+            odc_id: odp ? odp.odc_id : null,
+            odp_id: odpId || null,
+            odp_port: document.getElementById('addCustPort').value.trim(),
+            modem_type: document.getElementById('addCustModem').value,
+            modem_sn: document.getElementById('addCustSn').value.trim(),
+            remote_ip: document.getElementById('addCustRemoteIp').value.trim() || null,
+            package_id: pkgId,
+            last_rx_dbm: rxDbm,
+            connection_status: 'aktif',
+            active_uptime: 'Baru Pasang',
+          },
+        ])
+        .select()
+        .single();
+
+      if (error) {
+        showToast('Gagal menyimpan pelanggan: ' + error.message, 'error');
+        return;
+      }
+
+      if (insertedCust && !isNaN(rxDbm)) {
+        await supabaseClient.from('attenuation_logs').insert([
+          {
+            isp_id: ispId,
+            customer_id: insertedCust.id,
+            rx_ont_dbm: rxDbm,
+          },
+        ]);
+      }
+
+      closeModal('modalAddCustomer');
+      showToast('Pelanggan baru berhasil disimpan!', 'success');
+      await refreshAllTenantData(true);
+    }
+
+    function openEditCustomerModal() {
+      const cust = state.customers.find((c) => c.id === selectedCustomerUuid);
+      if (!cust) return;
+
+      document.getElementById('editCustCode').value = cust.customer_code || '';
+      document.getElementById('editCustPppoe').value = cust.pppoe_user || '';
+      document.getElementById('editCustName').value = cust.full_name || '';
+      document.getElementById('editCustPhone').value = cust.phone || '';
+      document.getElementById('editCustPort').value = cust.odp_port || 'Port 1/8';
+      document.getElementById('editCustModem').value = cust.modem_type || '';
+      document.getElementById('editCustSn').value = cust.modem_sn || '';
+      document.getElementById('editCustRemoteIp').value = cust.remote_ip || '';
+      document.getElementById('editCustStatus').value = cust.connection_status || 'aktif';
+      document.getElementById('editCustLat').value = cust.latitude || '';
+      document.getElementById('editCustLng').value = cust.longitude || '';
+      document.getElementById('editCustAddress').value = cust.address || '';
+      document.getElementById('editCustGmapsPaste').value = '';
+
+      populateOdpAndPackageSelects('editCustOdp', 'editCustPackage', cust.odp_id, cust.package_id);
+      openModal('modalEditCustomer');
+    }
+
+    async function submitEditCustomer(event) {
+      event.preventDefault();
+      if (!selectedCustomerUuid) return;
+
+      const odpId = document.getElementById('editCustOdp').value;
+      const odp = state.odps.find((o) => o.id === odpId);
+      const lat = parseFloat(document.getElementById('editCustLat').value);
+      const lng = parseFloat(document.getElementById('editCustLng').value);
+
+      const { error } = await supabaseClient
+        .from('customers')
+        .update({
+          customer_code: document.getElementById('editCustCode').value.trim(),
+          pppoe_user: document.getElementById('editCustPppoe').value.trim(),
+          full_name: document.getElementById('editCustName').value.trim(),
+          phone: document.getElementById('editCustPhone').value.trim(),
+          odc_id: odp ? odp.odc_id : null,
+          odp_id: odpId || null,
+          odp_port: document.getElementById('editCustPort').value.trim(),
+          modem_type: document.getElementById('editCustModem').value.trim(),
+          modem_sn: document.getElementById('editCustSn').value.trim(),
+          remote_ip: document.getElementById('editCustRemoteIp').value.trim() || null,
+          package_id: document.getElementById('editCustPackage').value || null,
+          connection_status: document.getElementById('editCustStatus').value,
+          latitude: lat,
+          longitude: lng,
+          gmaps_link: `https://www.google.com/maps?q=${lat},${lng}`,
+          address: document.getElementById('editCustAddress').value.trim(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', selectedCustomerUuid);
+
+      if (error) {
+        showToast('Gagal menyimpan perubahan: ' + error.message, 'error');
+        return;
+      }
+
+      closeModal('modalEditCustomer');
+      showToast('Data pelanggan berhasil diperbarui.', 'success');
+      await refreshAllTenantData(true);
+    }
+
+    function requestDeleteCustomer() {
+      const cust = state.customers.find((c) => c.id === selectedCustomerUuid);
+      if (!cust) return;
+      openConfirmModal(
+        'Hapus Pelanggan',
+        `Hapus permanen pelanggan ${cust.full_name} (${cust.customer_code}) beserta seluruh histori redaman & tagihannya?`,
+        async () => {
+          const { error } = await supabaseClient.from('customers').delete().eq('id', selectedCustomerUuid);
+          if (error) {
+            showToast('Gagal menghapus pelanggan: ' + error.message, 'error');
+            return;
+          }
+          selectedCustomerUuid = null;
+          showToast('Data pelanggan telah dihapus.', 'success');
+          await refreshAllTenantData(true);
+          switchAppTab('customers');
+        }
+      );
+    }
+
+    // =========================================================================
+    // 11. PETA INTERAKTIF LEAFLET (JALAN, SATELIT HD & LAYER CHECKBOX)
+    // =========================================================================
+    function initLeafletMapIfNeeded() {
+      if (ftthMap) return;
+
+      ftthMap = L.map('ftthMap', {
+        center: [-7.0582, 112.5736],
+        zoom: 16,
+        maxZoom: 21,
+      });
+
+      streetTileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        subdomains: 'abcd',
+        maxNativeZoom: 19,
+        maxZoom: 21,
+      });
+
+      satTileLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: '&copy; Esri World Imagery',
+        maxNativeZoom: 17,
+        maxZoom: 21,
+      });
+
+      labelsOverlayLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png', {
+        subdomains: 'abcd',
+        maxNativeZoom: 19,
+        maxZoom: 21,
+        pane: 'overlayPane',
+      });
+
+      streetTileLayer.addTo(ftthMap);
+      labelsOverlayLayer.addTo(ftthMap);
+      mapMarkersGroup = L.layerGroup().addTo(ftthMap);
+
+      setBaseMapMode('street');
+
+      ftthMap.on('click', (e) => {
+        if (currentProfile && currentProfile.role === 'billing') return;
+        const lat = Number(e.latlng.lat.toFixed(6));
+        const lng = Number(e.latlng.lng.toFixed(6));
+        const popupHtml = `
+          <div class="p-3.5 text-xs space-y-2.5 bg-white">
+            <p class="font-extrabold text-slate-900">Titik Koordinat Dipilih</p>
+            <p class="font-mono text-[11px] text-slate-600 bg-slate-100 px-2 py-1 rounded">${lat}, ${lng}</p>
+            <div class="flex flex-col gap-1.5 pt-1">
+              <button onclick="openAddCustomerModal(${lat}, ${lng})" class="w-full py-1.5 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-left cursor-pointer">
+                + Input Rumah Pelanggan di Sini
+              </button>
+              <button onclick="openAddOdpModal(${lat}, ${lng})" class="w-full py-1.5 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-left cursor-pointer">
+                + Input Titik ODP di Sini
+              </button>
+            </div>
+          </div>
+        `;
+        L.popup({ className: 'custom-leaflet-popup' }).setLatLng(e.latlng).setContent(popupHtml).openOn(ftthMap);
+      });
+    }
+
+    function setBaseMapMode(mode) {
+      currentBaseMapMode = mode;
+      const btnStreet = document.getElementById('btnMapStreet');
+      const btnSat = document.getElementById('btnMapSat');
+
+      if (mode === 'street') {
+        btnStreet.className = 'px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer bg-white text-slate-900 shadow-sm';
+        btnSat.className = 'px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer text-slate-600';
+        if (ftthMap) {
+          if (ftthMap.hasLayer(satTileLayer)) ftthMap.removeLayer(satTileLayer);
+          if (!ftthMap.hasLayer(streetTileLayer)) streetTileLayer.addTo(ftthMap);
+        }
+      } else {
+        btnSat.className = 'px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer bg-white text-slate-900 shadow-sm';
+        btnStreet.className = 'px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer text-slate-600';
+        if (ftthMap) {
+          if (ftthMap.hasLayer(streetTileLayer)) ftthMap.removeLayer(streetTileLayer);
+          if (!ftthMap.hasLayer(satTileLayer)) satTileLayer.addTo(ftthMap);
+        }
+      }
+      toggleMapLabelsLayer();
+    }
+
+    function toggleMapLabelsLayer() {
+      if (!ftthMap || !labelsOverlayLayer) return;
+      const showLabels = document.getElementById('chkMapLabels').checked;
+      if (showLabels) {
+        if (!ftthMap.hasLayer(labelsOverlayLayer)) labelsOverlayLayer.addTo(ftthMap);
+      } else {
+        if (ftthMap.hasLayer(labelsOverlayLayer)) ftthMap.removeLayer(labelsOverlayLayer);
+      }
+    }
+
+    function renderMapLayers() {
+      if (!ftthMap || !mapMarkersGroup) return;
+      mapMarkersGroup.clearLayers();
+
+      const showHouses = document.getElementById('chkMapHouses').checked;
+      const showOdcOdp = document.getElementById('chkMapOdcOdp').checked;
+      const showCables = document.getElementById('chkMapCables').checked;
+      const tenant = getActiveTenant();
+      const warnThreshold = Number(tenant.warn_dbm || -25);
+
+      // 1. Jalur Kabel Dropcore & Distribusi
+      if (showCables) {
+        state.odps.forEach((odp) => {
+          const parentOdc = state.odcs.find((d) => d.id === odp.odc_id);
+          if (parentOdc && parentOdc.latitude && parentOdc.longitude && odp.latitude && odp.longitude) {
+            L.polyline(
+              [
+                [parentOdc.latitude, parentOdc.longitude],
+                [odp.latitude, odp.longitude],
+              ],
+              { color: '#4f46e5', weight: 3, dashArray: '6, 6', opacity: 0.75 }
+            ).addTo(mapMarkersGroup);
+          }
+        });
+
+        state.customers.forEach((cust) => {
+          const odp = state.odps.find((o) => o.id === cust.odp_id);
+          if (odp && odp.latitude && odp.longitude && cust.latitude && cust.longitude) {
+            const cableColor = cust.connection_status === 'aktif' ? '#10b981' : '#e11d48';
+            L.polyline(
+              [
+                [odp.latitude, odp.longitude],
+                [cust.latitude, cust.longitude],
+              ],
+              { color: cableColor, weight: 2, opacity: 0.7 }
+            ).addTo(mapMarkersGroup);
+          }
+        });
+      }
+
+      // 2. Titik Central ODC & ODP
+      if (showOdcOdp) {
+        state.odcs.forEach((odc) => {
+          if (!odc.latitude || !odc.longitude) return;
+          const icon = L.divIcon({
+            className: '',
+            html: `<div style="background:#3730a3;color:#fff;font-weight:800;font-size:10px;padding:3px 7px;border-radius:8px;border:2px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,0.3);white-space:nowrap;">${escapeHtml(odc.code)}</div>`,
+          });
+          const marker = L.marker([odc.latitude, odc.longitude], { icon }).addTo(mapMarkersGroup);
+          marker.bindPopup(
+            `<div class="p-3.5 text-xs space-y-1.5 bg-white">
+              <span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-extrabold text-[10px]">CENTRAL ODC</span>
+              <p class="font-extrabold text-sm text-slate-900">${escapeHtml(odc.code)}</p>
+              <p class="text-slate-600">${escapeHtml(odc.olt_pon)} • ${escapeHtml(odc.location || '')}</p>
+              <p class="text-[11px] font-mono bg-slate-100 p-1.5 rounded text-slate-700">${escapeHtml(odc.core_notes || '-')}</p>
+            </div>`,
+            { className: 'custom-leaflet-popup' }
+          );
+        });
+
+        state.odps.forEach((odp) => {
+          if (!odp.latitude || !odp.longitude) return;
+          const icon = L.divIcon({
+            className: '',
+            html: `<div style="background:#2563eb;color:#fff;font-weight:800;font-size:10px;padding:3px 7px;border-radius:8px;border:2px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,0.3);white-space:nowrap;">${escapeHtml(odp.code)}</div>`,
+          });
+          const marker = L.marker([odp.latitude, odp.longitude], { icon }).addTo(mapMarkersGroup);
+          marker.bindPopup(
+            `<div class="p-3.5 text-xs space-y-1.5 bg-white">
+              <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-extrabold text-[10px]">TITIK ODP (${odp.capacity} PORT)</span>
+              <p class="font-extrabold text-sm text-slate-900">${escapeHtml(odp.code)}</p>
+              <p class="text-slate-600">${escapeHtml(odp.location || '-')}</p>
+              <p class="text-[11px] font-mono bg-slate-100 p-1.5 rounded text-slate-700">${escapeHtml(odp.core_notes || '-')}</p>
+            </div>`,
+            { className: 'custom-leaflet-popup' }
+          );
+        });
+      }
+
+      // 3. Pin Rumah Pelanggan
+      if (showHouses) {
+        state.customers.forEach((cust) => {
+          if (!cust.latitude || !cust.longitude) return;
+
+          let pinColor = '#10b981'; // hijau aktif
+          if (cust.connection_status === 'isolir') pinColor = '#9333ea';
+          else if (cust.connection_status === 'nonaktif') pinColor = '#e11d48';
+          else if (cust.last_rx_dbm !== null && Number(cust.last_rx_dbm) <= warnThreshold) pinColor = '#f59e0b';
+
+          const icon = L.divIcon({
+            className: '',
+            html: `<div style="width:18px;height:18px;border-radius:9999px;background:${pinColor};border:3px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.4);"></div>`,
+            iconSize: [18, 18],
+            iconAnchor: [9, 9],
+          });
+
+          const connStatusLine =
+            cust.connection_status === 'aktif'
+              ? `<span class="text-emerald-700 font-bold">Active: ${escapeHtml(cust.active_uptime || 'Online')}</span>`
+              : `<span class="text-rose-700 font-bold">Last Logout: ${formatDateTimeId(cust.last_logout)}</span>`;
+
+          const popupHtml = `
+            <div class="bg-white text-xs">
+              <div class="px-3.5 py-2.5 bg-slate-900 text-white flex items-center justify-between">
+                <span class="font-mono font-extrabold">${escapeHtml(cust.customer_code)}</span>
+                <span class="font-mono font-bold text-cyan-300">${cust.last_rx_dbm !== null ? `${cust.last_rx_dbm} dBm` : '-'}</span>
+              </div>
+              <div class="p-3.5 space-y-1.5">
+                <p class="font-extrabold text-sm text-slate-900">${escapeHtml(cust.full_name)}</p>
+                <p class="font-mono text-[11px] font-bold text-blue-700">${escapeHtml(cust.pppoe_user)}</p>
+                <p class="text-[11px]">${connStatusLine}</p>
+                <button onclick="openCustomerDetail('${cust.id}')" class="mt-2 w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs cursor-pointer">
+                  Masuk Halaman Detail &rarr;
+                </button>
+              </div>
+            </div>
+          `;
+
+          const marker = L.marker([cust.latitude, cust.longitude], { icon }).addTo(mapMarkersGroup);
+          marker.bindPopup(popupHtml, { className: 'custom-leaflet-popup' });
+        });
+      }
+    }
+
+    function fitAllMapMarkers() {
+      if (!ftthMap) return;
+      const coords = [];
+      state.odcs.forEach((o) => {
+        if (o.latitude && o.longitude) coords.push([o.latitude, o.longitude]);
+      });
+      state.odps.forEach((o) => {
+        if (o.latitude && o.longitude) coords.push([o.latitude, o.longitude]);
+      });
+      state.customers.forEach((c) => {
+        if (c.latitude && c.longitude) coords.push([c.latitude, c.longitude]);
+      });
+
+      if (coords.length > 0) {
+        ftthMap.fitBounds(coords, { padding: [40, 40], maxZoom: 18 });
+      }
+    }
+
+    function focusCustomerOnMap() {
+      const cust = state.customers.find((c) => c.id === selectedCustomerUuid);
+      switchAppTab('map');
+      if (cust && cust.latitude && cust.longitude) {
+        setTimeout(() => {
+          if (ftthMap) {
+            ftthMap.setView([cust.latitude, cust.longitude], 19);
+          }
+        }, 180);
+      }
+    }
+
+    // =========================================================================
+    // 12. TOPOLOGI CENTRAL ODC & ODP (WARNA CORE, FOTO & HISTORY PERBAIKAN)
+    // =========================================================================
+    function renderTopologyView() {
+      const odcGrid = document.getElementById('odcListGrid');
+      const odpGrid = document.getElementById('odpListGrid');
+
+      if (state.odcs.length === 0) {
+        odcGrid.innerHTML = '<div class="col-span-2 bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-500">Belum ada data Central ODC. Klik "+ Tambah Central ODC" untuk memulai.</div>';
+      } else {
+        odcGrid.innerHTML = state.odcs
+          .map((odc) => {
+            const odcRepairs = state.repairs.filter((r) => r.target_type === 'odc' && r.odc_id === odc.id);
+            return `
+              <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4 text-xs">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <span class="font-mono font-extrabold px-2.5 py-0.5 rounded-lg bg-indigo-900 text-white">${escapeHtml(odc.code)}</span>
+                    <p class="font-bold text-slate-900 text-sm mt-1.5">${escapeHtml(odc.olt_pon)}</p>
+                    <p class="text-slate-500">${escapeHtml(odc.location || '-')}</p>
+                  </div>
+                  <label class="cursor-pointer px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 flex items-center gap-1">
+                    <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                    <span>Foto ODC</span>
+                    <input type="file" accept="image/*" onchange="uploadNodeBoxPhoto(event, 'odc', '${odc.id}')" class="hidden" />
+                  </label>
+                </div>
+
+                ${odc.photo_url ? `<img src="${escapeHtml(odc.photo_url)}" alt="Foto ODC" class="w-full h-36 object-cover rounded-xl border border-slate-200" />` : ''}
+
+                <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-100 space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <span class="font-extrabold text-indigo-950 uppercase text-[11px]">Catatan Warna Core ODC</span>
+                    <button onclick="openEditCoreModal('odc', '${odc.id}')" class="text-indigo-700 hover:underline font-bold cursor-pointer">Edit Core</button>
+                  </div>
+                  <p class="font-mono text-slate-800 whitespace-pre-line">${escapeHtml(odc.core_notes || 'Belum ada catatan warna core.')}</p>
+                </div>
+
+                <div class="space-y-2 pt-2 border-t border-slate-100">
+                  <div class="flex items-center justify-between">
+                    <span class="font-extrabold text-slate-700">History Perbaikan ODC (${odcRepairs.length})</span>
+                    <button onclick="openRepairModal('odc', '${odc.id}')" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold cursor-pointer">+ Perbaikan</button>
+                  </div>
+                  ${
+                    odcRepairs.length === 0
+                      ? '<p class="text-slate-400">Belum ada catatan perbaikan.</p>'
+                      : odcRepairs
+                          .slice(0, 3)
+                          .map(
+                            (r) => `
+                              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                                <span class="font-mono font-bold text-slate-700">${escapeHtml(r.repair_date)}</span> • <span>${escapeHtml(r.technician_name)}</span>
+                                <p class="mt-0.5 text-slate-700">${escapeHtml(r.issue)} &rarr; <strong>${escapeHtml(r.solution)}</strong></p>
+                              </div>
+                            `
+                          )
+                          .join('')
+                  }
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      if (state.odps.length === 0) {
+        odpGrid.innerHTML = '<div class="col-span-2 bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-500">Belum ada data ODP. Klik "+ Tambah Titik ODP" untuk memulai.</div>';
+      } else {
+        odpGrid.innerHTML = state.odps
+          .map((odp) => {
+            const parentOdc = state.odcs.find((d) => d.id === odp.odc_id);
+            const usedPorts = state.customers.filter((c) => c.odp_id === odp.id).length;
+            const odpRepairs = state.repairs.filter((r) => r.target_type === 'odp' && r.odp_id === odp.id);
+
+            return `
+              <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4 text-xs">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <span class="font-mono font-extrabold px-2.5 py-0.5 rounded-lg bg-blue-600 text-white">${escapeHtml(odp.code)}</span>
+                      <span class="font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-800">Terisi: ${usedPorts}/${odp.capacity} Port</span>
+                    </div>
+                    <p class="font-bold text-slate-800 mt-1.5">Induk: ${parentOdc ? escapeHtml(parentOdc.code) : '-'} • ${escapeHtml(odp.location || '-')}</p>
+                  </div>
+                  <label class="cursor-pointer px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 flex items-center gap-1">
+                    <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                    <span>Foto ODP</span>
+                    <input type="file" accept="image/*" onchange="uploadNodeBoxPhoto(event, 'odp', '${odp.id}')" class="hidden" />
+                  </label>
+                </div>
+
+                ${odp.photo_url ? `<img src="${escapeHtml(odp.photo_url)}" alt="Foto ODP" class="w-full h-36 object-cover rounded-xl border border-slate-200" />` : ''}
+
+                <div class="p-3 rounded-xl bg-blue-50/70 border border-blue-100 space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <span class="font-extrabold text-blue-950 uppercase text-[11px]">Catatan Warna Core ODP</span>
+                    <button onclick="openEditCoreModal('odp', '${odp.id}')" class="text-blue-700 hover:underline font-bold cursor-pointer">Edit Core</button>
+                  </div>
+                  <p class="font-mono text-slate-800 whitespace-pre-line">${escapeHtml(odp.core_notes || 'Belum ada catatan warna core.')}</p>
+                </div>
+
+                <div class="space-y-2 pt-2 border-t border-slate-100">
+                  <div class="flex items-center justify-between">
+                    <span class="font-extrabold text-slate-700">History Perbaikan ODP (${odpRepairs.length})</span>
+                    <button onclick="openRepairModal('odp', '${odp.id}')" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold cursor-pointer">+ Perbaikan</button>
+                  </div>
+                  ${
+                    odpRepairs.length === 0
+                      ? '<p class="text-slate-400">Belum ada catatan perbaikan.</p>'
+                      : odpRepairs
+                          .slice(0, 3)
+                          .map(
+                            (r) => `
+                              <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                                <span class="font-mono font-bold text-slate-700">${escapeHtml(r.repair_date)}</span> • <span>${escapeHtml(r.technician_name)}</span>
+                                <p class="mt-0.5 text-slate-700">${escapeHtml(r.issue)} &rarr; <strong>${escapeHtml(r.solution)}</strong></p>
+                              </div>
+                            `
+                          )
+                          .join('')
+                  }
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      lucide.createIcons();
+    }
+
+    function openAddOdcModal() {
+      const tenant = getActiveTenant();
+      const nextNum = state.odcs.length + 1;
+      document.getElementById('addOdcName').value = `${tenant.odc_prefix}-${String(nextNum).padStart(2, '0')}`;
+      document.getElementById('addOdcLoc').value = '';
+      document.getElementById('addOdcCoreNote').value = '';
+      openModal('modalAddOdc');
+    }
+
+    async function submitNewOdc(event) {
+      event.preventDefault();
+      const ispId = getActiveIspId();
+      const { error } = await supabaseClient.from('odcs').insert([
+        {
+          isp_id: ispId,
+          code: document.getElementById('addOdcName').value.trim(),
+          olt_pon: document.getElementById('addOdcOltPon').value.trim(),
+          location: document.getElementById('addOdcLoc').value.trim(),
+          latitude: parseFloat(document.getElementById('addOdcLat').value),
+          longitude: parseFloat(document.getElementById('addOdcLng').value),
+          core_notes: document.getElementById('addOdcCoreNote').value.trim(),
+        },
+      ]);
+
+      if (error) {
+        showToast('Gagal menyimpan Central ODC: ' + error.message, 'error');
+        return;
+      }
+      closeModal('modalAddOdc');
+      showToast('Central ODC baru berhasil ditambahkan.', 'success');
+      await refreshAllTenantData(true);
+    }
+
+    function openAddOdpModal(presetLat = null, presetLng = null) {
+      const tenant = getActiveTenant();
+      const nextNum = state.odps.length + 1;
+      document.getElementById('addOdpName').value = `${tenant.odp_prefix}-${String(nextNum).padStart(2, '0')}`;
+      document.getElementById('addOdpLoc').value = '';
+      document.getElementById('addOdpCoreNote').value = '';
+
+      if (presetLat !== null && presetLng !== null) {
+        document.getElementById('addOdpLat').value = presetLat;
+        document.getElementById('addOdpLng').value = presetLng;
+      }
+
+      const parentSel = document.getElementById('addOdpParentOdc');
+      parentSel.innerHTML =
+        state.odcs.length > 0
+          ? state.odcs.map((d) => `<option value="${d.id}">${escapeHtml(d.code)} (${escapeHtml(d.olt_pon)})</option>`).join('')
+          : '<option value="">Belum ada Central ODC</option>';
+
+      openModal('modalAddOdp');
+    }
+
+    async function submitNewOdp(event) {
+      event.preventDefault();
+      const ispId = getActiveIspId();
+      const { error } = await supabaseClient.from('odps').insert([
+        {
+          isp_id: ispId,
+          odc_id: document.getElementById('addOdpParentOdc').value || null,
+          code: document.getElementById('addOdpName').value.trim(),
+          capacity: parseInt(document.getElementById('addOdpCap').value, 10) || 8,
+          location: document.getElementById('addOdpLoc').value.trim(),
+          latitude: parseFloat(document.getElementById('addOdpLat').value),
+          longitude: parseFloat(document.getElementById('addOdpLng').value),
+          core_notes: document.getElementById('addOdpCoreNote').value.trim(),
+        },
+      ]);
+
+      if (error) {
+        showToast('Gagal menyimpan titik ODP: ' + error.message, 'error');
+        return;
+      }
+      closeModal('modalAddOdp');
+      showToast('Titik ODP baru berhasil ditambahkan.', 'success');
+      await refreshAllTenantData(true);
+    }
+
+    function openEditCoreModal(type, id) {
+      document.getElementById('editCoreTargetType').value = type;
+      document.getElementById('editCoreTargetId').value = id;
+      const item = type === 'odc' ? state.odcs.find((d) => d.id === id) : state.odps.find((o) => o.id === id);
+      document.getElementById('modalEditCoreTitle').textContent = `Edit Catatan Warna Core — ${item ? item.code : ''}`;
+      document.getElementById('editCoreTextInput').value = item ? item.core_notes || '' : '';
+      openModal('modalEditCore');
+    }
+
+    async function submitEditCoreNotes(event) {
+      event.preventDefault();
+      const type = document.getElementById('editCoreTargetType').value;
+      const id = document.getElementById('editCoreTargetId').value;
+      const notes = document.getElementById('editCoreTextInput').value.trim();
+      const table = type === 'odc' ? 'odcs' : 'odps';
+
+      const { error } = await supabaseClient.from(table).update({ core_notes: notes }).eq('id', id);
+      if (error) {
+        showToast('Gagal menyimpan catatan warna core: ' + error.message, 'error');
+        return;
+      }
+      closeModal('modalEditCore');
+      showToast('Catatan warna core berhasil diperbarui.', 'success');
+      await refreshAllTenantData(true);
+    }
+
+    async function uploadNodeBoxPhoto(event, type, id) {
+      const file = event.target.files[0];
+      if (!file) return;
+      showToast('Mengunggah foto box...', 'info');
+      const photoUrl = await uploadFileToStorage(file, type === 'odc' ? 'odcs' : 'odps');
+      if (!photoUrl) return;
+
+      const table = type === 'odc' ? 'odcs' : 'odps';
+      const { error } = await supabaseClient.from(table).update({ photo_url: photoUrl }).eq('id', id);
+      if (error) {
+        showToast('Gagal menyimpan foto: ' + error.message, 'error');
+        return;
+      }
+      showToast('Foto box berhasil diunggah.', 'success');
+      await refreshAllTenantData(true);
+    }
+
+    // =========================================================================
+    // 13. HISTORY PERBAIKAN (PELANGGAN, ODC, & ODP)
+    // =========================================================================
+    function openRepairModal(targetType, targetId) {
+      document.getElementById('repairTargetType').value = targetType;
+      document.getElementById('repairTargetId').value = targetId;
+      document.getElementById('repDateInput').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('repTechInput').value = currentProfile ? currentProfile.full_name : '';
+      document.getElementById('repIssueInput').value = '';
+      document.getElementById('repSolutionInput').value = '';
+      document.getElementById('repPhotoInput').value = '';
+      openModal('modalRepair');
+    }
+
+    async function submitRepairForm(event) {
+      event.preventDefault();
+      const ispId = getActiveIspId();
+      const targetType = document.getElementById('repairTargetType').value;
+      const targetId = document.getElementById('repairTargetId').value;
+
+      const photoFile = document.getElementById('repPhotoInput').files[0];
+      let photoUrl = null;
+      if (photoFile) {
+        showToast('Mengunggah foto dokumentasi...', 'info');
+        photoUrl = await uploadFileToStorage(photoFile, 'repairs');
+      }
+
+      const payload = {
+        isp_id: ispId,
+        target_type: targetType,
+        customer_id: targetType === 'customer' ? targetId : null,
+        odc_id: targetType === 'odc' ? targetId : null,
+        odp_id: targetType === 'odp' ? targetId : null,
+        repair_date: document.getElementById('repDateInput').value,
+        technician_name: document.getElementById('repTechInput').value.trim(),
+        issue: document.getElementById('repIssueInput').value.trim(),
+        solution: document.getElementById('repSolutionInput').value.trim(),
+        photo_url: photoUrl,
+      };
+
+      const { error } = await supabaseClient.from('repair_histories').insert([payload]);
+      if (error) {
+        showToast('Gagal menyimpan history perbaikan: ' + error.message, 'error');
+        return;
+      }
+
+      closeModal('modalRepair');
+      showToast('History perbaikan berhasil disimpan!', 'success');
+      await refreshAllTenantData(true);
+    }
+
+    // =========================================================================
+    // 14. PEMBAYARAN BULANAN, ISOLIR & EXPORT EXCEL (.XLSX)
+    // =========================================================================
+    function getBillingRowsForCurrentMonth() {
+      const period = document.getElementById('billingMonthSelect').value;
+      return state.customers.map((cust) => {
+        const pkg = state.packages.find((p) => p.id === cust.package_id);
+        const inv = state.invoices.find((i) => i.customer_id === cust.id && i.period_month === period);
+        const amount = inv ? Number(inv.amount) : pkg ? Number(pkg.price) : 0;
+        const status = inv ? inv.payment_status : 'Belum Bayar';
+        return {
+          customer: cust,
+          pkg,
+          invoice: inv,
+          period,
+          amount,
+          status,
+        };
+      });
+    }
+
+    function renderBillingTable() {
+      const statusFilter = document.getElementById('billingStatusFilter').value;
+      const rows = getBillingRowsForCurrentMonth();
+
+      let sumTotal = 0;
+      let sumPaid = 0;
+      let sumUnpaid = 0;
+
+      rows.forEach((r) => {
+        sumTotal += r.amount;
+        if (r.status === 'Lunas') sumPaid += r.amount;
+        else sumUnpaid += r.amount;
+      });
+
+      document.getElementById('billSumTotal').textContent = formatRupiah(sumTotal);
+      document.getElementById('billSumPaid').textContent = formatRupiah(sumPaid);
+      document.getElementById('billSumUnpaid').textContent = formatRupiah(sumUnpaid);
+
+      const filtered = rows.filter((r) => statusFilter === 'all' || r.status === statusFilter);
+      const tbody = document.getElementById('billingTableBody');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-xs text-slate-500">Tidak ada data tagihan pada filter ini.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered
+        .map((r) => {
+          const isPaid = r.status === 'Lunas';
+          const isIsolir = r.customer.connection_status === 'isolir';
+          return `
+            <tr class="hover:bg-slate-50">
+              <td class="py-3.5 px-4 font-mono text-xs font-extrabold text-slate-900">${escapeHtml(r.customer.customer_code)}</td>
+              <td class="py-3.5 px-4">
+                <p class="font-bold text-slate-900">${escapeHtml(r.customer.full_name)}</p>
+                <p class="font-mono text-xs text-blue-600">${escapeHtml(r.customer.pppoe_user)}</p>
+              </td>
+              <td class="py-3.5 px-4 text-xs font-bold text-slate-700">${r.pkg ? escapeHtml(r.pkg.name) : '-'}</td>
+              <td class="py-3.5 px-4 font-mono text-xs font-extrabold text-slate-900">${formatRupiah(r.amount)}</td>
+              <td class="py-3.5 px-4">
+                <span class="px-2.5 py-1 rounded-full text-xs font-extrabold ${isPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+                  ${escapeHtml(r.status)}
+                </span>
+                ${isIsolir ? '<span class="ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-100 text-purple-800">ISOLIR</span>' : ''}
+              </td>
+              <td class="py-3.5 px-4 text-right space-x-1.5">
+                <button onclick="toggleInvoicePayment('${r.customer.id}', '${r.period}', ${r.amount}, '${isPaid ? 'Belum Bayar' : 'Lunas'}')" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${isPaid ? 'bg-slate-200 text-slate-800 hover:bg-slate-300' : 'bg-emerald-600 text-white hover:bg-emerald-700'}">
+                  ${isPaid ? 'Batalkan Lunas' : 'Tandai Lunas'}
+                </button>
+                <button onclick="toggleCustomerIsolir('${r.customer.id}', '${isIsolir ? 'aktif' : 'isolir'}')" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${isIsolir ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-purple-100 text-purple-800 hover:bg-purple-200'}">
+                  ${isIsolir ? 'Buka Isolir' : 'Isolir'}
+                </button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    async function toggleInvoicePayment(custUuid, period, amount, nextStatus) {
+      const ispId = getActiveIspId();
+      const { error } = await supabaseClient.from('invoices').upsert(
+        [
+          {
+            isp_id: ispId,
+            customer_id: custUuid,
+            period_month: period,
+            amount,
+            payment_status: nextStatus,
+            paid_at: nextStatus === 'Lunas' ? new Date().toISOString() : null,
+            recorded_by: currentProfile ? currentProfile.full_name : 'Admin',
+          },
+        ],
+        { onConflict: 'customer_id,period_month' }
+      );
+
+      if (error) {
+        showToast('Gagal memperbarui status pembayaran: ' + error.message, 'error');
+        return;
+      }
+
+      if (nextStatus === 'Lunas') {
+        await supabaseClient
+          .from('customers')
+          .update({ connection_status: 'aktif' })
+          .eq('id', custUuid)
+          .eq('connection_status', 'isolir');
+      }
+
+      showToast(`Tagihan ditandai ${nextStatus}.`, 'success');
+      await refreshAllTenantData(true);
+    }
+
+    async function toggleCustomerIsolir(custUuid, nextStatus) {
+      const { error } = await supabaseClient
+        .from('customers')
+        .update({ connection_status: nextStatus })
+        .eq('id', custUuid);
+
+      if (error) {
+        showToast('Gagal mengubah status isolir: ' + error.message, 'error');
+        return;
+      }
+      showToast(nextStatus === 'isolir' ? 'Pelanggan berhasil diisolir.' : 'Isolir pelanggan telah dibuka.', 'success');
+      await refreshAllTenantData(true);
+    }
+
+    function exportBillingToExcel() {
+      const tenant = getActiveTenant();
+      const period = document.getElementById('billingMonthSelect').value;
+      const rows = getBillingRowsForCurrentMonth();
+
+      let totalAll = 0;
+      let totalPaid = 0;
+      let totalUnpaid = 0;
+
+      const sheetData = rows.map((r, index) => {
+        totalAll += r.amount;
+        if (r.status === 'Lunas') totalPaid += r.amount;
+        else totalUnpaid += r.amount;
+
+        return {
+          No: index + 1,
+          'ID Pelanggan': r.customer.customer_code,
+          'Nama Pelanggan': r.customer.full_name,
+          PPPoE: r.customer.pppoe_user,
+          'No HP': r.customer.phone || '-',
+          'Paket Internet': r.pkg ? r.pkg.name : '-',
+          Periode: period,
+          'Nominal (Rp)': r.amount,
+          'Status Pembayaran': r.status,
+          'Status Koneksi': r.customer.connection_status.toUpperCase(),
+        };
+      });
+
+      sheetData.push({});
+      sheetData.push({ 'Nama Pelanggan': 'TOTAL TAGIHAN', 'Nominal (Rp)': totalAll });
+      sheetData.push({ 'Nama Pelanggan': 'TOTAL SUDAH LUNAS', 'Nominal (Rp)': totalPaid });
+      sheetData.push({ 'Nama Pelanggan': 'TOTAL BELUM BAYAR', 'Nominal (Rp)': totalUnpaid });
+
+      const ws = XLSX.utils.json_to_sheet(sheetData);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, `Tagihan_${period}`);
+      XLSX.writeFile(wb, `Laporan_Pembayaran_${tenant.id}_${period}.xlsx`);
+      showToast('File Excel (.xlsx) berhasil diunduh!', 'success');
+    }
+
+    // =========================================================================
+    // 15. PENGATURAN FORMAT, PAKET MBPS & AKUN STAF (ADMIN ISP)
+    // =========================================================================
+    function renderSettingsView() {
+      const tenant = getActiveTenant();
+      document.getElementById('setIspName').value = tenant.name || '';
+      document.getElementById('setCustPrefix').value = tenant.cust_prefix || 'BNG';
+      document.getElementById('setPppoePattern').value = tenant.pppoe_pattern || '{nama}.{lengkap}@desa';
+      document.getElementById('setOdcPrefix').value = tenant.odc_prefix || 'ODC-BNG';
+      document.getElementById('setOdpPrefix').value = tenant.odp_prefix || 'ODP-BNG';
+      document.getElementById('setWarnDbm').value = tenant.warn_dbm ?? -25.0;
+      document.getElementById('setCritDbm').value = tenant.crit_dbm ?? -30.0;
+      document.getElementById('setLogInterval').value = tenant.log_interval || '6h';
+      document.getElementById('setBridgeIspBadge').textContent = tenant.id;
+
+      const pkgContainer = document.getElementById('packagesListContainer');
+      pkgContainer.innerHTML =
+        state.packages.length === 0
+          ? '<p class="text-xs text-slate-500">Belum ada paket internet.</p>'
+          : state.packages
+              .map(
+                (p) => `
+                  <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                    <div>
+                      <p class="font-extrabold text-slate-900">${escapeHtml(p.name)}</p>
+                      <p class="font-mono text-slate-600">${p.speed_mbps} Mbps • ${formatRupiah(p.price)} / bulan</p>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <button onclick="openPackageModal('${p.id}')" class="px-2.5 py-1 rounded-lg bg-blue-100 text-blue-800 font-bold cursor-pointer">Edit</button>
+                      <button onclick="requestDeletePackage('${p.id}', '${escapeHtml(p.name)}')" class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-800 font-bold cursor-pointer">Hapus</button>
+                    </div>
+                  </div>
+                `
+              )
+              .join('');
+
+      const staffContainer = document.getElementById('staffUsersContainer');
+      staffContainer.innerHTML =
+        state.staffUsers.length === 0
+          ? '<p class="text-xs text-slate-500">Belum ada akun staf terdaftar.</p>'
+          : state.staffUsers
+              .map(
+                (u) => `
+                  <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                    <div>
+                      <p class="font-extrabold text-slate-900">${escapeHtml(u.full_name)} <span class="uppercase text-[10px] px-2 py-0.5 rounded bg-slate-200 text-slate-800 ml-1">${escapeHtml(u.role)}</span></p>
+                      <p class="font-mono text-slate-500">${escapeHtml(u.email)}</p>
+                    </div>
+                    <button onclick="toggleStaffActive('${u.id}', ${!u.is_active})" class="px-2.5 py-1 rounded-lg font-bold cursor-pointer ${u.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+                      ${u.is_active ? 'Aktif' : 'Nonaktif'}
+                    </button>
+                  </div>
+                `
+              )
+              .join('');
+    }
+
+    async function saveTenantSettings(event) {
+      event.preventDefault();
+      const ispId = getActiveIspId();
+      const { error } = await supabaseClient
+        .from('tenants')
+        .update({
+          name: document.getElementById('setIspName').value.trim(),
+          cust_prefix: document.getElementById('setCustPrefix').value.trim(),
+          pppoe_pattern: document.getElementById('setPppoePattern').value.trim(),
+          odc_prefix: document.getElementById('setOdcPrefix').value.trim(),
+          odp_prefix: document.getElementById('setOdpPrefix').value.trim(),
+          warn_dbm: parseFloat(document.getElementById('setWarnDbm').value),
+          crit_dbm: parseFloat(document.getElementById('setCritDbm').value),
+          log_interval: document.getElementById('setLogInterval').value,
+        })
+        .eq('id', ispId);
+
+      if (error) {
+        showToast('Gagal menyimpan pengaturan: ' + error.message, 'error');
+        return;
+      }
+      showToast('Pengaturan format & ambang redaman berhasil disimpan!', 'success');
+      await refreshAllTenantData(true);
+    }
+
+    function openPackageModal(pkgId = null) {
+      document.getElementById('editPkgId').value = pkgId || '';
+      if (pkgId) {
+        const pkg = state.packages.find((p) => p.id === pkgId);
+        document.getElementById('modalPkgTitle').textContent = 'Edit Paket Internet';
+        document.getElementById('pkgNameInput').value = pkg ? pkg.name : '';
+        document.getElementById('pkgSpeedInput').value = pkg ? pkg.speed_mbps : 20;
+        document.getElementById('pkgPriceInput').value = pkg ? pkg.price : 150000;
+      } else {
+        document.getElementById('modalPkgTitle').textContent = 'Tambah Paket Internet Baru';
+        document.getElementById('pkgNameInput').value = '';
+        document.getElementById('pkgSpeedInput').value = '';
+        document.getElementById('pkgPriceInput').value = '';
+      }
+      openModal('modalPackage');
+    }
+
+    async function savePackageForm(event) {
+      event.preventDefault();
+      const ispId = getActiveIspId();
+      const editId = document.getElementById('editPkgId').value;
+      const payload = {
+        isp_id: ispId,
+        name: document.getElementById('pkgNameInput').value.trim(),
+        speed_mbps: parseInt(document.getElementById('pkgSpeedInput').value, 10),
+        price: parseInt(document.getElementById('pkgPriceInput').value, 10),
+      };
+
+      const { error } = editId
+        ? await supabaseClient.from('packages').update(payload).eq('id', editId)
+        : await supabaseClient.from('packages').insert([payload]);
+
+      if (error) {
+        showToast('Gagal menyimpan paket: ' + error.message, 'error');
+        return;
+      }
+      closeModal('modalPackage');
+      showToast('Paket internet berhasil disimpan.', 'success');
+      await refreshAllTenantData(true);
+    }
+
+    function requestDeletePackage(pkgId, pkgName) {
+      openConfirmModal('Hapus Paket Internet', `Hapus paket "${pkgName}" dari daftar layanan?`, async () => {
+        const { error } = await supabaseClient.from('packages').delete().eq('id', pkgId);
+        if (error) {
+          showToast('Gagal menghapus paket: ' + error.message, 'error');
+          return;
+        }
+        showToast('Paket berhasil dihapus.', 'success');
+        await refreshAllTenantData(true);
+      });
+    }
+
+    function openAddStaffModal() {
+      document.getElementById('staffNameInput').value = '';
+      document.getElementById('staffUserInput').value = '';
+      document.getElementById('staffEmailInput').value = '';
+      document.getElementById('staffPassInput').value = '';
+      openModal('modalAddStaff');
+    }
+
+    async function submitNewStaff(event) {
+      event.preventDefault();
+      const ispId = getActiveIspId();
+      const fullName = document.getElementById('staffNameInput').value.trim();
+      const username = document.getElementById('staffUserInput').value.trim();
+      const email = document.getElementById('staffEmailInput').value.trim();
+      const password = document.getElementById('staffPassInput').value;
+      const role = document.getElementById('staffRoleInput').value;
+
+      const { url, key } = getSupabaseCredentials();
+      const tempClient = window.supabase.createClient(url, key, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+
+      const { data: signUpData, error: authErr } = await tempClient.auth.signUp({ email, password });
+      if (authErr || !signUpData.user) {
+        showToast('Gagal membuat akun login staf: ' + (authErr ? authErr.message : 'Error Auth'), 'error');
+        return;
+      }
+
+      const { error: profErr } = await supabaseClient.from('user_profiles').insert([
+        {
+          id: signUpData.user.id,
+          isp_id: ispId,
+          full_name: fullName,
+          username,
+          email,
+          role,
+          is_active: true,
+        },
+      ]);
+
+      if (profErr) {
+        showToast('Akun auth dibuat, namun gagal simpan profil: ' + profErr.message, 'error');
+        return;
+      }
+
+      closeModal('modalAddStaff');
+      showToast(`Akun ${fullName} (${role}) berhasil dibuat!`, 'success');
+      await refreshAllTenantData(true);
+    }
+
+    async function toggleStaffActive(userId, nextActive) {
+      const { error } = await supabaseClient
+        .from('user_profiles')
+        .update({ is_active: nextActive })
+        .eq('id', userId);
+
+      if (error) {
+        showToast('Gagal mengubah status staf: ' + error.message, 'error');
+        return;
+      }
+      showToast('Status akun staf diperbarui.', 'success');
+      await refreshAllTenantData(true);
+    }
+
+    // =========================================================================
+    // 16. BOOTSTRAP APLIKASI SAAT HALAMAN DIMUAT
+    // =========================================================================
+    window.onload = async function () {
+      lucide.createIcons();
+      setCustomerFilter('all');
+
+      if (!initSupabaseClient()) {
+        document.getElementById('authLoadingScreen').classList.add('hidden');
+        document.getElementById('loginScreen').classList.remove('hidden');
+        return;
+      }
+
+      try {
+        const {
+          data: { session },
+        } = await supabaseClient.auth.getSession();
+        if (session && session.user) {
+          await loadUserSessionAndBoot(session.user);
+        } else {
+          document.getElementById('authLoadingScreen').classList.add('hidden');
+          document.getElementById('loginScreen').classList.remove('hidden');
+        }
+      } catch (err) {
+        document.getElementById('authLoadingScreen').classList.add('hidden');
+        document.getElementById('loginScreen').classList.remove('hidden');
+      }
+    };
+  </script>
+</body>
+</html>
